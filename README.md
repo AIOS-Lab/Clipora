@@ -1,6 +1,3 @@
-> **语言锚点协议 (Language Protocol)**
-> 本文档及所有 Artifacts **必须** 使用 **简体中文 (Simplified Chinese)** 编写。
-
 # Win系统剪贴板AI增强
 
 面向 Windows 的剪贴板增强工具，提供托盘常驻、全局热键、文本与图片历史、AI 优化、Prompt 设置和基础图片操作。
