@@ -1,5 +1,4 @@
 import logging
-import os
 import time
 import uuid
 from logging.handlers import RotatingFileHandler
@@ -9,10 +8,11 @@ import requests
 
 from core.app_settings import AppSettings
 from core.runtime_paths import get_data_root
+from core.model_privacy import DISABLED_MESSAGE, model_requests_enabled
 
 
 class AIBridge:
-    """AI 调用桥接层。优先从 QSettings 读取 LLM 配置，环境变量作为 fallback。"""
+    """使用用户配置的通用模型改写文本。"""
 
     APP_NAME = "WinClipboardAIEnhancer"
     INTERNAL_SYSTEM_RULES = (
@@ -76,13 +76,6 @@ class AIBridge:
         cls._logger = logger
         return logger
 
-    @staticmethod
-    def _preview_text(text: str, limit: int = 120) -> str:
-        compact = " ".join(text.split())
-        if len(compact) <= limit:
-            return compact
-        return compact[:limit] + "..."
-
     # ------------------------------------------------------------------
     #  配置读取
     # ------------------------------------------------------------------
@@ -91,8 +84,6 @@ class AIBridge:
         AppSettings.ensure_defaults()
         cfg = AppSettings.load_llm_settings()
         api_key = cfg["api_key"]
-        if not api_key:
-            api_key = os.environ.get("SILICONFLOW_API_KEY", "")
         configured_timeout = int(cfg["timeout"])
         return {
             "api_key": api_key,
@@ -169,8 +160,9 @@ class AIBridge:
     #  核心调用
     # ------------------------------------------------------------------
     def rewrite_text(self, text: str, prompt_slot_id: str | None = None) -> str:
-        """调用 SiliconFlow OpenAI 兼容 API 重写文本。"""
-        payload, cfg, selected_slot, prompt_settings = self._build_request_payload(
+        if not model_requests_enabled():
+            return '[配置错误] ' + DISABLED_MESSAGE
+        payload, cfg, _, _ = self._build_request_payload(
             text,
             prompt_slot_id=prompt_slot_id,
         )
@@ -178,36 +170,14 @@ class AIBridge:
         request_id = uuid.uuid4().hex[:8]
 
         if not cfg["api_key"]:
-            logger.warning(
-                "request_id=%s | missing_api_key | api_base=%s | model=%s",
-                request_id,
-                cfg["api_base"],
-                cfg["model"],
-            )
-            return "[配置错误] 未配置 API Key，请在托盘菜单 → LLM 设置中填写。"
+            return "[配置错误] 请在「设置 → 模型与数据 → 通用模型」填写 API Key。"
 
         headers = {
             "Authorization": f"Bearer {cfg['api_key']}",
             "Content-Type": "application/json",
         }
 
-        logger.info(
-            "request_id=%s | request_start | model=%s | configured_timeout=%s | effective_timeout=%s | max_tokens=%s | enable_thinking=%s | api_base=%s | prompt_slot_id=%s | prompt_slot_name=%s | output_length_percent=%s | input_len=%s | preview=%s",
-            request_id,
-            cfg["model"],
-            cfg["configured_timeout"],
-            cfg["timeout"],
-            cfg["max_tokens"] if cfg["max_tokens_enabled"] else "disabled",
-            cfg["enable_thinking"],
-            cfg["api_base"],
-            prompt_settings["selected_slot_id"]
-            if selected_slot is None
-            else selected_slot["id"],
-            "默认" if selected_slot is None else selected_slot["name"],
-            prompt_settings["output_length_percent"],
-            len(text),
-            self._preview_text(text),
-        )
+        logger.info('request_id=%s | request_start | input_len=%s', request_id, len(text))
 
         started_at = time.perf_counter()
         try:
@@ -237,64 +207,24 @@ class AIBridge:
                     )
                     return content
 
-                logger.warning(
-                    "request_id=%s | malformed_response | elapsed=%s | body=%s",
-                    request_id,
-                    elapsed,
-                    self._preview_text(response.text, 400),
-                )
+                logger.warning('request_id=%s | malformed_response | elapsed=%s', request_id, elapsed)
                 return f"[AI 返回格式异常] 未找到 choices 节点。详情见日志：{self.get_log_path()}"
 
-            logger.warning(
-                "request_id=%s | http_error | status=%s | elapsed=%s | body=%s",
-                request_id,
-                response.status_code,
-                elapsed,
-                self._preview_text(response.text, 400),
-            )
+            logger.warning('request_id=%s | http_error | status=%s | elapsed=%s', request_id, response.status_code, elapsed)
             return (
                 f"[AI 请求错误] HTTP {response.status_code}。"
                 f" 详情见日志：{self.get_log_path()}"
             )
         except requests.exceptions.ReadTimeout:
             elapsed = round(time.perf_counter() - started_at, 2)
-            logger.exception(
-                "request_id=%s | read_timeout | elapsed=%s | configured_timeout=%s | effective_timeout=%s | model=%s",
-                request_id,
-                elapsed,
-                cfg["configured_timeout"],
-                cfg["timeout"],
-                cfg["model"],
-            )
-            return (
-                f"[网络异常] AI 响应超时（{cfg['timeout']}秒）。"
-                f" 当前模型或输出长度可能偏大。"
-                f" 详情见日志：{self.get_log_path()}"
-            )
+            logger.warning('request_id=%s | read_timeout | elapsed=%s', request_id, elapsed)
+            return f"[网络异常] AI 响应超时（{cfg['timeout']}秒）。详情见日志：{self.get_log_path()}"
         except requests.exceptions.ConnectTimeout:
-            elapsed = round(time.perf_counter() - started_at, 2)
-            logger.exception(
-                "request_id=%s | connect_timeout | elapsed=%s | timeout=%s | api_base=%s",
-                request_id,
-                elapsed,
-                cfg["timeout"],
-                cfg["api_base"],
-            )
+            logger.warning('request_id=%s | connect_timeout', request_id)
             return f"[网络异常] 连接 AI 服务超时。详情见日志：{self.get_log_path()}"
         except requests.exceptions.ConnectionError:
-            elapsed = round(time.perf_counter() - started_at, 2)
-            logger.exception(
-                "request_id=%s | connection_error | elapsed=%s | api_base=%s",
-                request_id,
-                elapsed,
-                cfg["api_base"],
-            )
+            logger.warning('request_id=%s | connection_error', request_id)
             return f"[网络异常] 无法连接 AI 服务。详情见日志：{self.get_log_path()}"
-        except Exception:
-            elapsed = round(time.perf_counter() - started_at, 2)
-            logger.exception(
-                "request_id=%s | unexpected_error | elapsed=%s",
-                request_id,
-                elapsed,
-            )
+        except Exception as exc:
+            logger.warning('request_id=%s | unexpected_error | type=%s', request_id, type(exc).__name__)
             return f"[内部异常] AI 调用失败。详情见日志：{self.get_log_path()}"

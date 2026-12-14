@@ -29,8 +29,17 @@ class FakeClipboardManager:
     def set_callback(self, callback):
         self.callback = callback
 
-    def get_history(self):
-        return list(self.history)
+    def get_history(self, **kwargs):
+        limit = kwargs.get("limit", len(self.history))
+        offset = kwargs.get("offset", 0)
+        return list(self.history[offset : offset + limit])
+
+    def list_categories(self):
+        return [
+            {"id": 1, "name": "文本", "is_builtin": True},
+            {"id": 2, "name": "Prompt", "is_builtin": True},
+            {"id": 3, "name": "其他", "is_builtin": True},
+        ]
 
     def copy_item_to_clipboard(self, item):
         return item
@@ -40,20 +49,70 @@ class FakeClipboardManager:
             "id": f"ai-{int(time.time())}",
             "type": "text",
             "content": text,
+            "text_content": text,
             "timestamp": time.time(),
             "source_kind": "ai_result",
             "source_item_id": source_item_id,
             "signature": str(hash(text)),
+            "category_name": "Prompt",
+            "note": "",
+            "is_favorite": False,
+            "is_pinned": False,
+            "analysis_status": "",
+            "analysis_json": {},
         }
         self.history.insert(0, item)
         if self.callback:
             self.callback("add", item)
         return item
 
+    def request_item_analysis(self, *_args, **_kwargs):
+        return False
+
+    def update_item_category(self, item_id, category_name):
+        item = self._find_item(item_id)
+        if item:
+            item["category_name"] = category_name
+            if self.callback:
+                self.callback("update", item)
+        return item or {}
+
+    def update_item_note(self, item_id, note_text):
+        item = self._find_item(item_id)
+        if item:
+            item["note"] = note_text
+            if self.callback:
+                self.callback("update", item)
+        return item or {}
+
+    def set_item_favorite(self, item_id, enabled):
+        item = self._find_item(item_id)
+        if item:
+            item["is_favorite"] = bool(enabled)
+            if self.callback:
+                self.callback("update", item)
+        return item or {}
+
+    def set_item_pinned(self, item_id, enabled):
+        item = self._find_item(item_id)
+        if item:
+            item["is_pinned"] = bool(enabled)
+            if self.callback:
+                self.callback("update", item)
+        return item or {}
+
+    def delete_item(self, item_id):
+        self.history = [item for item in self.history if item["id"] != item_id]
+        if self.callback:
+            self.callback("delete", {"id": item_id})
+
     def clear_history(self):
         self.history.clear()
         if self.callback:
             self.callback("clear")
+
+    def _find_item(self, item_id):
+        return next((item for item in self.history if item["id"] == item_id), None)
 
 
 def ensure_prompt_defaults():
@@ -85,10 +144,17 @@ def make_text_item(item_id: str, content: str, source_kind: str, ts: float) -> d
         "id": item_id,
         "type": "text",
         "content": content,
+        "text_content": content,
         "timestamp": ts,
         "source_kind": source_kind,
         "source_item_id": None,
         "signature": str(hash((item_id, content))),
+        "category_name": "Prompt" if source_kind == "ai_result" else "文本",
+        "note": "",
+        "is_favorite": False,
+        "is_pinned": False,
+        "analysis_status": "",
+        "analysis_json": {},
     }
 
 

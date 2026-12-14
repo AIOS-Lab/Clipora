@@ -1,102 +1,51 @@
-# Win系统剪贴板AI增强
+<p align="center"><img src="assets/clipora.png" alt="拾光应用图标" width="88"></p>
 
-面向 Windows 的剪贴板增强工具，提供托盘常驻、全局热键、文本与图片历史、AI 优化、Prompt 设置和基础图片操作。
+# 拾光 Clipora · Windows 剪贴板、截图与录屏工具
 
-## 项目特点
+**Clipboard manager, screenshots and screen recording for Windows**
 
-- 托盘常驻，双击托盘图标可快速打开历史面板
-- 全局热键 `Ctrl+Shift+V` 呼出历史列表
-- 文本历史支持复制、复制并粘贴、AI 优化
-- 图片历史支持预览、复制回剪切板、另存为文件
-- `Prompt 设置` 支持默认 Prompt、自定义槽位和输出长度百分比
-- `LLM 设置` 支持模型、`Temperature`、请求超时与可选 `max_tokens`
-- 便携模式下，配置和日志都保存在程序目录内的 `data/`
+**界面语言为简体中文 · The app interface is currently available in Simplified Chinese only.**
 
-## 截图预览
+拾光在本机保存复制过的文字和图片。按下快捷键就能在光标旁找回历史，勾选多条一起粘贴。还可以截图标注、提取文字或录屏。AI 功能按需开启。
 
-### AI 优化效果
+Clipora keeps your clipboard history on your PC. Search and paste multiple items at the cursor, annotate screenshots, extract text with OCR, or record your screen. AI features are optional and off by default.
 
-![AI 优化效果](assets/screenshots/ai-optimize-agent-prompt.png)
+Windows 10 / 11 x64 · [官网 / Website](https://prismor.org) · [发行版本 / Releases](https://github.com/AIOS-Lab/Clipora/releases) · [使用指南](docs/usage.md) · [数据与隐私](docs/usage.md#数据与隐私) · [源码与构建](docs/CODE_WIKI.md#构建发行包)
 
-### Prompt 设置
+![拾光工作台，左侧按内容、屏幕捕获和智能工具分组，中间浏览历史，右侧查看和备注原文](assets/screenshots/workspace-history.png)
 
-![Prompt 设置](assets/screenshots/prompt-settings.png)
+## 第一次使用
 
-### 职场场景优化示例
+当前源码版本为 **1.0.0-rc.5**。已发布的安装包和便携包见上方发行页。若暂时没有对应版本，可按[源码运行说明](docs/CODE_WIKI.md#源码运行)体验。使用成品无需安装 Python 或注册账号。
 
-![职场场景优化示例](assets/screenshots/ai-optimize-work-report.png)
+| 使用方式 | 选择文件 | 如何启动 |
+| --- | --- | --- |
+| 日常使用 | `Clipora-Setup.exe` | 按向导安装，从开始菜单打开拾光 |
+| 想先试用或单独存放数据 | `Clipora-Portable.zip` | 完整解压到可写目录，保留 `portable_mode.flag`，运行 `Clipora.exe` |
 
-## 快速开始
+1. 在欢迎页选择快捷键，点击 **开启本地记录**。也可先选「暂不记录」浏览工作台。
+2. 打开记事本，依次复制两段不同的文字，再把光标放到空行。
+3. 按默认快捷键 `Ctrl+Shift+V`，再按 `2`，刚才第一段文字就会粘贴到光标处。习惯用这个组合键粘贴纯文本时，可以改用 `Alt+V`。
 
-### 运行环境
+关闭主窗口后拾光会留在系统托盘。双击托盘图标返回工作台，右键可暂停记录或退出。
 
-- Windows 10 / 11
-- Python 3.11 及以上
-- 可访问外网的网络环境（使用 AI 优化时）
+## 在光标旁找到需要的那一条
 
-### 安装依赖
+<img src="assets/screenshots/workspace-popup.png" alt="快捷粘贴浮窗，显示文本、图片和链接" width="480">
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
+- **找回旧内容**　按 `Tab` 搜索全文、备注和已识别的截图文字。常用地址和模板可以收藏或置顶。
+- **合并多段文字**　用 `Ctrl` 加数字勾选多条，按 `Enter` 一次粘贴，每条独占一行。
+- **截图取字**　按 `Ctrl+Alt+Q` 框选屏幕，标注、打码、钉图或用 Windows 本地文字识别提取内容。
+- **录制操作**　按 `Ctrl+Alt+R` 选择窗口或区域，可分别开启系统声音和麦克风。
 
-### 启动应用
+[深色工作台](assets/screenshots/workspace-night.png) · [设置中心](assets/screenshots/workspace-settings.png) · [完整快捷键表](docs/usage.md#快捷键)
 
-```powershell
-python src/main.py
-```
+## 记录由你控制
 
-程序启动后会进入系统托盘。首次使用 AI 功能前，请在托盘菜单的 `LLM 设置...` 中填写可用的 SiliconFlow API Key。
+新用户默认从开启记录后开始保存，历史默认全部保留。你可以在设置里排除应用、限制保留时间或条数。剪贴板可能含有验证码、密码等敏感信息，使用共享设备时可随时暂停记录。
 
-### 构建便携版
+**智能服务默认关闭。** 本地搜索、粘贴、截图取字和录屏可以独立使用。启用智能服务后，改写、翻译、智能检索和整理会把相关内容发送至你配置的模型接口。旧版用户升级后也需主动开启。详见[智能服务说明](docs/usage.md#智能服务)。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build_portable.ps1
-```
+## 参与开发
 
-如果希望直接输出到某个交付目录：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build_portable.ps1 -OutputRoot D:\输出目录
-```
-
-## 核心使用方式
-
-1. 复制一段文本或一张图片，应用会自动写入历史列表。
-2. 按 `Ctrl+Shift+V` 或双击托盘图标，打开历史面板。
-3. 选择文本历史后，可执行 `复制`、`复制并粘贴`、`AI 优化`。
-4. `AI 优化` 会按“内部通用规则 + 默认 Prompt + 可选槽位 + 长度约束”生成更适合大模型使用的 Prompt。
-5. 选择图片历史后，可直接复制回剪贴板或另存为本地文件。
-
-更完整的操作说明见 [docs/usage.md](docs/usage.md)。
-
-## 配置与日志
-
-- 非便携模式：
-  - 配置与日志保存在 Windows 标准应用数据目录下的 `WinClipboardAIEnhancer`
-- 便携模式：
-  - 当程序目录存在 `portable_mode.flag` 时，配置与日志保存到当前目录的 `data/`
-- AI 日志文件：
-  - `logs/ai_bridge.log`
-
-## 当前范围
-
-当前版本重点放在：
-
-- Windows 托盘与热键交互
-- 文本 / 图片历史
-- 通用规则驱动的 AI Prompt 优化
-- Prompt 设置与 LLM 设置
-
-当前暂未覆盖：
-
-- 云端同步
-- 数据库存档
-- 跨设备历史
-- 深度图片编辑
-
-## 许可证
-
-本项目采用 `MIT License`，详见 [LICENSE](LICENSE)。
+从[开发指南](docs/CODE_WIKI.md)了解源码运行、录屏组件构建、测试和打包流程。到 [Issues](https://github.com/AIOS-Lab/Clipora/issues) 反馈问题时，请注明拾光版本、Windows 版本、安装方式、复现步骤和预期结果。请用示例文本复现，提交截图前遮挡私人内容，保留自己的数据库和配置文件在本机。

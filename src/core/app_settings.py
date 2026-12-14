@@ -23,6 +23,7 @@ DEFAULT_PROMPT_TEXT = (
 class AppSettings:
     DEFAULT_SELECTED_SLOT_ID = "none"
     SLOT_IDS = ["slot_1", "slot_2", "slot_3"]
+    MANUAL_MEMORY_ANALYSIS_MIGRATION_KEY = "migrations/manual_memory_analysis_v1"
 
     @classmethod
     def settings(cls) -> QSettings:
@@ -63,10 +64,27 @@ class AppSettings:
         }
 
     @classmethod
+    def default_memory_analysis_settings(cls) -> dict:
+        return {
+            "enabled": True,
+            "auto_analyze_text": False,
+            "api_key": "",
+            "api_base": "http://127.0.0.1:3425/v1/chat/completions",
+            "model": "nv/z-ai/glm-5.3-flash",
+            "temperature": 0.2,
+            "timeout": 45,
+            "max_tokens": 768,
+            "max_tokens_enabled": True,
+            "enable_thinking": False,
+            "force_tool_choice": True,
+        }
+
+    @classmethod
     def ensure_defaults(cls) -> None:
         settings = cls.settings()
         prompt_defaults = cls.default_prompt_settings()
         llm_defaults = cls.default_llm_settings()
+        memory_defaults = cls.default_memory_analysis_settings()
         changed = False
 
         if not settings.value("prompt/default_prompt", "", type=str).strip():
@@ -99,6 +117,17 @@ class AppSettings:
             if not settings.contains(full_key):
                 settings.setValue(full_key, value)
                 changed = True
+
+        for key, value in memory_defaults.items():
+            full_key = f"memory_analysis/{key}"
+            if not settings.contains(full_key):
+                settings.setValue(full_key, value)
+                changed = True
+
+        if not settings.contains(cls.MANUAL_MEMORY_ANALYSIS_MIGRATION_KEY):
+            settings.setValue("memory_analysis/auto_analyze_text", False)
+            settings.setValue(cls.MANUAL_MEMORY_ANALYSIS_MIGRATION_KEY, 1)
+            changed = True
 
         normalized_prompt = cls.load_prompt_settings()
         settings.setValue("prompt/default_prompt", normalized_prompt["default_prompt"])
@@ -311,5 +340,85 @@ class AppSettings:
         settings = cls.settings()
         for key, value in merged.items():
             settings.setValue(f"llm/{key}", value)
+        settings.sync()
+        return merged
+
+    @classmethod
+    def load_memory_analysis_settings(cls) -> dict:
+        settings = cls.settings()
+        defaults = cls.default_memory_analysis_settings()
+        general = cls.load_llm_settings()
+        base = settings.value('memory_analysis/api_base', defaults['api_base'], type=str)
+        return {
+            'key_optional': base == defaults['api_base'],
+            "enabled": settings.value(
+                "memory_analysis/enabled",
+                defaults["enabled"],
+                type=bool,
+            ),
+            "auto_analyze_text": settings.value(
+                "memory_analysis/auto_analyze_text",
+                defaults["auto_analyze_text"],
+                type=bool,
+            ),
+            "api_key": settings.value("memory_analysis/api_key", defaults["api_key"], type=str),
+            "api_base": settings.value("memory_analysis/api_base", defaults["api_base"], type=str),
+            "model": settings.value("memory_analysis/model", defaults["model"], type=str),
+            "temperature": float(
+                settings.value("memory_analysis/temperature", defaults["temperature"])
+            ),
+            "timeout": int(settings.value("memory_analysis/timeout", defaults["timeout"])),
+            "max_tokens": int(settings.value("memory_analysis/max_tokens", defaults["max_tokens"])),
+            "max_tokens_enabled": settings.value(
+                "memory_analysis/max_tokens_enabled",
+                defaults["max_tokens_enabled"],
+                type=bool,
+            ),
+            "enable_thinking": settings.value(
+                "memory_analysis/enable_thinking",
+                defaults["enable_thinking"],
+                type=bool,
+            ),
+            "force_tool_choice": settings.value(
+                "memory_analysis/force_tool_choice",
+                defaults["force_tool_choice"],
+                type=bool,
+            ),
+            "resolved_api_key": (
+                settings.value("memory_analysis/api_key", "", type=str).strip()
+                or (general['api_key'].strip() if base == general['api_base'] else '')
+            ),
+        }
+
+    @classmethod
+    def save_memory_analysis_settings(cls, payload: dict) -> dict:
+        current = cls.load_memory_analysis_settings()
+        merged = {
+            "enabled": bool(payload.get("enabled", current["enabled"])),
+            "auto_analyze_text": bool(
+                payload.get("auto_analyze_text", current["auto_analyze_text"])
+            ),
+            "api_key": str(payload.get("api_key", current["api_key"]) or "").strip(),
+            "api_base": str(payload.get("api_base", current["api_base"]) or "").strip()
+            or cls.default_memory_analysis_settings()["api_base"],
+            "model": str(payload.get("model", current["model"]) or "").strip()
+            or cls.default_memory_analysis_settings()["model"],
+            "temperature": float(payload.get("temperature", current["temperature"])),
+            "timeout": int(payload.get("timeout", current["timeout"])),
+            "max_tokens": int(payload.get("max_tokens", current["max_tokens"])),
+            "max_tokens_enabled": bool(
+                payload.get("max_tokens_enabled", current["max_tokens_enabled"])
+            ),
+            "enable_thinking": bool(
+                payload.get("enable_thinking", current["enable_thinking"])
+            ),
+            "force_tool_choice": bool(
+                payload.get("force_tool_choice", current["force_tool_choice"])
+            ),
+        }
+
+        settings = cls.settings()
+        for key, value in merged.items():
+            settings.setValue(f"memory_analysis/{key}", value)
         settings.sync()
         return merged

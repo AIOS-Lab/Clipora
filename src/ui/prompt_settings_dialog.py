@@ -2,7 +2,6 @@ from PyQt6.QtCore import QEvent, QRect, Qt
 from PyQt6.QtGui import QFont, QGuiApplication, QKeyEvent
 from PyQt6.QtWidgets import (
     QDialog,
-    QFormLayout,
     QFrame,
     QGroupBox,
     QHBoxLayout,
@@ -52,6 +51,7 @@ class CollapsibleSection(QWidget):
 
 class PromptSettingsDialog(QDialog):
     EDGE_MARGIN = 8
+    GEOMETRY_VERSION = 2
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -59,12 +59,11 @@ class PromptSettingsDialog(QDialog):
         self.setWindowFlags(
             Qt.WindowType.Dialog
             | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setMouseTracking(True)
-        self.resize(780, 620)
-        self.setMinimumSize(620, 460)
+        self.resize(740, 580)
+        self.setMinimumSize(600, 440)
 
         self.slot_name_edits: list[QLineEdit] = []
         self.slot_prompt_edits: list[QTextEdit] = []
@@ -191,6 +190,7 @@ class PromptSettingsDialog(QDialog):
 
         self.scroll_content = QWidget()
         self.scroll_content.setMouseTracking(True)
+        self.scroll_content.setMinimumWidth(520)
         content_layout = QVBoxLayout(self.scroll_content)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(14)
@@ -249,20 +249,30 @@ class PromptSettingsDialog(QDialog):
 
         for index in range(3):
             section = CollapsibleSection(f"槽位 {index + 1}", expanded=False)
-            section_layout = QFormLayout(section.content)
+            section_layout = QVBoxLayout(section.content)
             section_layout.setContentsMargins(4, 2, 4, 4)
-            section_layout.setSpacing(10)
+            section_layout.setSpacing(8)
+
+            name_label = QLabel("名称")
+            name_label.setStyleSheet("color: #C7D0D9;")
 
             name_edit = QLineEdit()
             name_edit.setPlaceholderText("例如：偏正式 / 会议纪要 / Agent 指令")
+            name_edit.setSizePolicy(name_edit.sizePolicy().horizontalPolicy(), name_edit.sizePolicy().verticalPolicy())
             self.slot_name_edits.append(name_edit)
-            section_layout.addRow("名称：", name_edit)
+            section_layout.addWidget(name_label)
+            section_layout.addWidget(name_edit)
+
+            prompt_label = QLabel("Prompt")
+            prompt_label.setStyleSheet("color: #C7D0D9;")
+            section_layout.addWidget(prompt_label)
 
             prompt_edit = QTextEdit()
             prompt_edit.setPlaceholderText("输入这条槽位的附加 Prompt")
             prompt_edit.setMinimumHeight(120)
+            prompt_edit.setSizePolicy(prompt_edit.sizePolicy().horizontalPolicy(), prompt_edit.sizePolicy().verticalPolicy())
             self.slot_prompt_edits.append(prompt_edit)
-            section_layout.addRow("Prompt：", prompt_edit)
+            section_layout.addWidget(prompt_edit)
 
             self.slot_sections.append(section)
             slots_layout.addWidget(section)
@@ -278,6 +288,7 @@ class PromptSettingsDialog(QDialog):
 
         footer_hint = QLabel("槽位保持自由定义；主面板只显示有名称且有内容的槽位。")
         footer_hint.setStyleSheet("color: #8FC7FF;")
+        footer_hint.setWordWrap(True)
         footer_layout.addWidget(footer_hint)
         footer_layout.addStretch()
 
@@ -555,8 +566,8 @@ class PromptSettingsDialog(QDialog):
 
     def _center_default_geometry(self):
         available = self._available_geometry()
-        width = min(780, max(self.minimumWidth(), available.width() - 80))
-        height = min(620, max(self.minimumHeight(), available.height() - 80))
+        width = min(740, max(self.minimumWidth(), available.width() - 80))
+        height = min(580, max(self.minimumHeight(), available.height() - 80))
         x = available.left() + (available.width() - width) // 2
         y = available.top() + (available.height() - height) // 2
         self.setGeometry(QRect(x, y, width, height))
@@ -567,6 +578,7 @@ class PromptSettingsDialog(QDialog):
         self._settings.setValue("prompt_dialog/y", geo.y())
         self._settings.setValue("prompt_dialog/width", geo.width())
         self._settings.setValue("prompt_dialog/height", geo.height())
+        self._settings.setValue("prompt_dialog/geometry_version", self.GEOMETRY_VERSION)
         self._settings.sync()
 
     def _restore_geometry(self):
@@ -579,12 +591,17 @@ class PromptSettingsDialog(QDialog):
         try:
             x = int(x)
             y = int(self._settings.value("prompt_dialog/y", 100))
-            w = int(self._settings.value("prompt_dialog/width", 780))
-            h = int(self._settings.value("prompt_dialog/height", 620))
+            w = int(self._settings.value("prompt_dialog/width", 740))
+            h = int(self._settings.value("prompt_dialog/height", 580))
+            version = int(self._settings.value("prompt_dialog/geometry_version", 0))
         except (TypeError, ValueError):
             self._center_default_geometry()
             self._has_saved_geometry = False
             return
+
+        if version < self.GEOMETRY_VERSION:
+            w = min(w, 740)
+            h = min(h, 580)
 
         self.setGeometry(self._clamp_geometry_to_screen(QRect(x, y, w, h)))
         self._has_saved_geometry = True

@@ -1,30 +1,24 @@
 import os
+import sqlite3
 import sys
 
-import keyboard
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QDialog
 from PyQt6.QtWidgets import QApplication
 
 from core.app_settings import AppSettings
 from core.ai_bridge import AIBridge
+from core.capture_policy import DEFAULT_EXCLUDED_PROCESSES
 from core.clipboard_mgr import ClipboardManager
-from ui.panel import HistoryPanel
+from core.clipboard_store import ClipboardStore
+from core.single_instance import SingleInstanceGuard
+from core.runtime_paths import get_data_root
+from ui.welcome import choose_capture
+from ui.workspace import Workspace as HistoryPanel
 from ui.prompt_settings_dialog import PromptSettingsDialog
+from ui.quick_paste_popup import QuickPastePopup
 from ui.settings_dialog import LLMSettingsDialog
 from ui.tray import TrayController
-
-
-class HotkeyBridge(QObject):
-    show_panel_signal = pyqtSignal()
-
-
-def setup_global_hotkeys(panel):
-    """Setup global hotkeys using a Qt signal bridge for thread safety."""
-    bridge = HotkeyBridge()
-    bridge.show_panel_signal.connect(panel.show_panel)
-    keyboard.add_hotkey("ctrl+shift+v", bridge.show_panel_signal.emit)
-    return bridge
 
 
 def open_llm_settings(first_launch=False, tray=None):
@@ -56,16 +50,6 @@ def open_log_dir():
     os.startfile(log_dir)
 
 
-def migrate_env_api_key(settings):
-    """如果 QSettings 里还没有 API Key 但环境变量有，自动迁移过来。"""
-    existing = settings.value("llm/api_key", "", type=str)
-    if not existing:
-        env_key = os.environ.get("SILICONFLOW_API_KEY", "")
-        if env_key:
-            settings.setValue("llm/api_key", env_key)
-            settings.sync()
-
-
 def migrate_llm_defaults(settings):
     """把过旧的 LLM 默认值迁移到更适合当前模型的配置。"""
     timeout = int(settings.value("llm/timeout", 0) or 0)
@@ -95,29 +79,81 @@ def migrate_llm_defaults(settings):
         settings.sync()
 
 
+def prepare_capture(settings, background):
+    if settings.contains('capture/sync_startup') or settings.contains('prompt/default_prompt'):
+        return True
+    if background:
+        return False
+    choice = choose_capture(get_data_root())
+    if choice is None:
+        return False
+    paused, sync, hotkey = choice
+    settings.setValue('hotkeys/paste', hotkey)
+    settings.setValue('quick_paste/adaptive', True)
+    settings.setValue('capture/paused', paused)
+    settings.setValue('capture/sync_startup', sync)
+    settings.sync()
+    return True
+
+
 def main():
+    if sys.argv[1:2] == ['--self-check']:
+        if len(sys.argv) != 3:
+            return 2
+        from core.portable_check import run_check
+        return run_check(sys.argv[2])
+    instance_guard = SingleInstanceGuard()
+    if not instance_guard.acquire():
+        print('拾光已在运行，可从系统托盘打开。')
+        return 0
+
     app = QApplication(sys.argv)
+    from core.release import VERSION
+    from ui.brand import NAME, app_icon
+    app.setApplicationDisplayName(NAME)
+    app.setApplicationVersion(VERSION)
+    if QApplication.instance() is app:
+        app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     settings = AppSettings.settings()
+    if not prepare_capture(settings, '--background' in sys.argv):
+        instance_guard.release()
+        return 0
     AppSettings.ensure_defaults()
 
-    # 自动迁移环境变量中的 API Key
-    migrate_env_api_key(settings)
     migrate_llm_defaults(settings)
 
-    # 1. Setup clipboard manager
-    clip_mgr = ClipboardManager(app.clipboard())
+    # 1. Setup persistent clipboard manager
+    clipboard_store = ClipboardStore()
+    clip_mgr = ClipboardManager(app.clipboard(), clipboard_store)
+
+    tray = TrayController(app)
+    tray.bind_capture(clip_mgr, settings, DEFAULT_EXCLUDED_PROCESSES)
+    tray.bind_screenshot(clip_mgr)
+    tray.bind_recording(clipboard_store.db_path.parent)
+    tray.bind_media_keys(settings)
 
     # 2. Setup Panel
     panel = HistoryPanel(clip_mgr)
+    quick_paste_popup = QuickPastePopup(clip_mgr)
 
-    # 3. Setup Tray
-    tray = TrayController(app)
     tray.show()
+    root = clipboard_store.db_path.parent
+    if root.parent.name.lower() == 'pythonw' and root.name == 'WinClipboardAIEnhancer':
+        try:
+            clipboard_store.restore_legacy_text(root.parent.parent / 'python' / root.name / 'clipboard.db')
+        except (OSError, ValueError, sqlite3.Error):
+            tray.show_message('旧库暂时无法读取', '当前历史仍可使用，下次启动会重新核对旧库。')
 
     # Connect signals
     tray.show_panel_signal.connect(panel.show_panel)
+    tray.assistant_action.triggered.connect(panel.open_assistant)
+    panel.bind_tools(tray, quick_paste_popup)
+    retention_timer = clip_mgr.start_retention(settings)
+    app.aboutToQuit.connect(retention_timer.stop)
+    tray.simplify_menu(panel.open_settings, quick_paste_popup.show_near_caret)
     tray.clear_history_signal.connect(panel.prompt_clear_history)
+    tray.data_management_signal.connect(panel.show_data_management)
     tray.prompt_settings_signal.connect(lambda: open_prompt_settings(panel))
     tray.llm_settings_signal.connect(open_llm_settings)
     tray.open_logs_signal.connect(open_log_dir)
@@ -127,26 +163,29 @@ def main():
     panel.set_auto_popup_enabled(auto_popup_enabled)
 
     def on_auto_popup_changed(enabled):
+        enabled = bool(enabled)
         settings.setValue("auto_popup_enabled", enabled)
-        panel.set_auto_popup_enabled(enabled)
+        settings.sync()
+        tray.set_auto_popup_enabled(enabled)
+        panel.set_auto_popup_enabled(enabled, announce=True)
 
     tray.toggle_auto_popup_signal.connect(on_auto_popup_changed)
+    panel.auto_popup_changed.connect(on_auto_popup_changed)
 
-    # 4. Setup Global Hotkey
-    hotkey_bridge = setup_global_hotkeys(panel)
-    app.aboutToQuit.connect(keyboard.unhook_all_hotkeys)
+    app.aboutToQuit.connect(clip_mgr.close)
+    app.aboutToQuit.connect(instance_guard.release)
+    if settings.value('capture/sync_startup', True, type=bool) and not settings.value('capture/paused', False, type=bool):
+        QTimer.singleShot(0, clip_mgr.capture_current_clipboard)
+    if '--background' not in sys.argv:
+        QTimer.singleShot(0, panel.show_panel)
 
-    print("Win Clipboard AI Enhancer started. Press Ctrl+Shift+V to show history.")
-
-    # 首次启动：如果没有配置 API Key，自动弹出设置对话框
-    api_key = settings.value("llm/api_key", "", type=str)
-    if not api_key:
-        QTimer.singleShot(500, lambda: open_llm_settings(first_launch=True, tray=tray))
-
-    # Keep references to avoid garbage-collection
-    panel.hotkey_bridge = hotkey_bridge
-    sys.exit(app.exec())
+    print('拾光 Clipora 已启动。')
+    panel.quick_paste_popup = quick_paste_popup
+    try:
+        return app.exec()
+    finally:
+        instance_guard.release()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

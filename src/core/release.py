@@ -1,0 +1,6 @@
+VERSION = '1.0.0-rc.5'
+REPOSITORY = 'AIOS-Lab/Clipora'
+REPO_URL = f'https://github.com/{REPOSITORY}'
+WEBSITE = 'https://prismor.org'
+RELEASES = REPO_URL + '/releases'
+LATEST = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'

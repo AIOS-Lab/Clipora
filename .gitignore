@@ -13,9 +13,12 @@ env/
 
 # Build artifacts
 build/
+.codegraph/
+index.jsonl
 dist/
 *.spec
 .portable_build/
+.installer_build/
 
 # Runtime data
 data/

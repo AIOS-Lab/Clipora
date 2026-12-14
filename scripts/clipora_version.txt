@@ -1,0 +1,13 @@
+VSVersionInfo(
+    ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, mask=63, flags={flags},
+                      OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+    kids=[StringFileInfo([StringTable('080404B0', [
+        StringStruct('CompanyName', 'AIOS-Lab'),
+        StringStruct('FileDescription', '拾光 Clipora'),
+        StringStruct('FileVersion', '{file_version}'),
+        StringStruct('InternalName', 'Clipora'),
+        StringStruct('OriginalFilename', 'Clipora.exe'),
+        StringStruct('ProductName', '拾光 Clipora'),
+        StringStruct('ProductVersion', '{version}'),
+    ])]), VarFileInfo([VarStruct('Translation', [2052, 1200])])],
+)
