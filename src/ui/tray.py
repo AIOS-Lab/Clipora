@@ -143,6 +143,8 @@ class TrayController(QObject):
 
         self.screenshot.image_ready.connect(accept_image)
         self.screenshot.recognize_requested.connect(accept_image)
+        # 覆盖层结束（取消或完成）后，恢复被隐藏的主面板。
+        self.screenshot.session_closed.connect(self.show_panel_signal.emit)
 
     def bind_recording(self, folder):
         from core.media_catalog import MediaCatalog
@@ -211,7 +213,7 @@ class TrayController(QObject):
 
         def apply_pause(paused):
             manager.set_capture_paused(paused)
-            self.tray.setToolTip('拾光 Clipora' + (" · 已暂停记录" if paused else ""))
+            self.tray.setToolTip('拾光 Clipora' + (" 已暂停记录" if paused else ""))
 
         def toggle_pause(paused):
             apply_pause(paused)

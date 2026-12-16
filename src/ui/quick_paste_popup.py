@@ -343,7 +343,7 @@ class QuickPastePopup(QWidget):
         footer.setContentsMargins(2, 6, 2, 0)
         footer.setSpacing(6)
 
-        self._shortcut_hint = "数字 粘贴 · Ctrl+数字 多选 · Tab 搜索"
+        self._shortcut_hint = "数字粘贴  Ctrl+数字多选  Tab 搜索"
         self.hint_label = QLabel(self._shortcut_hint)
         self.hint_label.setProperty("role", "muted")
         self.hint_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -375,33 +375,33 @@ class QuickPastePopup(QWidget):
         accent = "#087c60"
         self.container.setStyleSheet(f"""
             #quickPasteContainer {{
-                background: {background}; border: 1px solid {border}; border-radius: 10px;
+                background: {background}; border: 0.5px solid {border}; border-radius: 10px;
             }}
             QLabel, QCheckBox {{ color: {text}; background: transparent; border: none; }}
-            QLabel[role="muted"] {{ color: {muted}; font-size: 11px; }}
+            QLabel[role="muted"] {{ color: {muted}; font-size: 12px; }}
             QLabel[role="cardTitle"] {{ font-size: 12px; font-weight: 400; }}
             QLabel[role="shortcut"] {{
                 color: {muted}; background: {hover}; border-radius: 6px; font-weight: 600;
             }}
             QLabel[role="textIcon"], QLabel[role="imageThumb"] {{
-                background: {selected}; color: {accent_text}; border-radius: 7px; font-weight: 600;
+                background: {selected}; color: {accent_text}; border-radius: 6px; font-weight: 600;
             }}
             QListWidget {{ background: transparent; color: {muted}; border: none; outline: none; }}
             QListWidget::item {{
-                background: {surface}; border: 0; border-bottom: 1px solid {border};
+                background: {surface}; border: 0; border-bottom: 0.5px solid {border};
                 margin-bottom: 0px;
             }}
             QListWidget::item:hover {{ background: {hover}; }}
             QListWidget::item:selected {{ background: {selected}; border-color: {accent}; color: {text}; }}
             QLineEdit {{
                 background: {surface}; color: {text}; placeholder-text-color: {muted};
-                border: 1px solid {border}; border-radius: 9px; padding: 0 11px;
+                border: 0.5px solid {border}; border-radius: 6px; padding: 0 11px;
                 font-size: 12px; selection-background-color: {accent}; selection-color: white;
             }}
             QLineEdit:focus {{ border-color: {accent}; }}
             QPushButton {{
-                background: {surface}; color: {text}; border: 1px solid {border};
-                border-radius: 7px; padding: 4px 8px;
+                background: {surface}; color: {text}; border: 0.5px solid {border};
+                border-radius: 6px; padding: 4px 8px;
             }}
             QPushButton:hover {{ background: {hover}; border-color: {accent}; }}
             QPushButton:checked {{ background: {selected}; color: {accent_text}; border-color: {accent}; }}
@@ -414,12 +414,12 @@ class QuickPastePopup(QWidget):
             QPushButton[role="primary"]:disabled {{ background: {hover}; color: {muted}; border-color: {border}; }}
             QCheckBox {{ spacing: 4px; }}
             QCheckBox::indicator {{ width: 13px; height: 13px; border-radius: 4px; }}
-            QCheckBox::indicator:unchecked {{ background: {surface}; border: 1px solid {muted}; }}
-            QCheckBox::indicator:checked {{ background: {accent}; border: 1px solid {accent_text}; }}
-            #quickPasteFooter {{ border-top: 1px solid {border}; }}
+            QCheckBox::indicator:unchecked {{ background: {surface}; border: 0.5px solid {muted}; }}
+            QCheckBox::indicator:checked {{ background: {accent}; border: 0.5px solid {accent_text}; }}
+            #quickPasteFooter {{ border-top: 0.5px solid {border}; }}
         """)
         self._image_preview_label.setStyleSheet(
-            f"background: {surface}; border: 1px solid {accent}; border-radius: 8px; padding: 8px;"
+            f"background: {surface}; border: 0.5px solid {accent}; border-radius: 6px; padding: 8px;"
         )
 
     def _action_button(self, text: str, callback=None) -> QPushButton:
@@ -578,8 +578,8 @@ class QuickPastePopup(QWidget):
 
         start = self._page_offset + 1
         end = self._page_offset + len(self._items)
-        suffix = "  ·  可向下浏览" if self._has_next_page else ""
-        self.title_label.setText(f"{caption}  ·  {start}–{end}{suffix}")
+        suffix = "  可向下浏览" if self._has_next_page else ""
+        self.title_label.setText(f"{caption}  {start}–{end}{suffix}")
 
     def _load_categories(self) -> None:
         if not hasattr(self, "category_tabs_layout"):
@@ -738,7 +738,7 @@ class QuickPastePopup(QWidget):
 
         category_name = str(item.get("category_name") or "").strip()
         if category_name:
-            detail = f"{category_name} · {detail}"
+            detail = f"{category_name}  {detail}"
 
         text_box = QWidget()
         text_layout = QVBoxLayout(text_box)

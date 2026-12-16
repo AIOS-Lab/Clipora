@@ -239,6 +239,19 @@ def test_failed_save_keeps_overlay_and_does_not_emit(capture, app, tmp_path, mon
     assert len(images) == 1
 
 
+def test_cancel_closes_session_and_emits_session_closed(capture, app):
+    owner, _ = capture
+    closed = []
+    owner.session_closed.connect(lambda: closed.append(True))
+    overlay = start(owner, app)
+    assert owner._session is not None
+    select(overlay)
+    QTest.keyClick(overlay, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert closed == [True]
+    assert owner._session is None
+
+
 def test_cross_screen_drag_closes_all_overlays_before_confirmation(capture, app, monkeypatch):
     from capture import controller
     from capture.canvas import ScreenFrame

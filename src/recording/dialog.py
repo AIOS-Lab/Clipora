@@ -158,7 +158,7 @@ class RecordingDialog(QDialog):
         self.target.clear()
         if self.mode.currentIndex() == 0:
             for index, screen in enumerate(QApplication.screens(), 1):
-                self.target.addItem(f"显示器 {index} · {screen.name()}", screen.name())
+                self.target.addItem(f"显示器 {index} {screen.name()}", screen.name())
         else:
             for handle, pid, title in list_windows(int(self.winId())):
                 self.target.addItem(title, CaptureTarget.for_window(handle, pid, title))

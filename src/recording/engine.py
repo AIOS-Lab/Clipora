@@ -37,7 +37,7 @@ class CaptureTarget:
 
     @classmethod
     def for_region(cls, monitor, bounds):
-        return cls("region", monitor, tuple(bounds), f"{monitor} · {bounds[2] - bounds[0]} × {bounds[3] - bounds[1]}")
+        return cls("region", monitor, tuple(bounds), f"{monitor} {bounds[2] - bounds[0]} × {bounds[3] - bounds[1]}")
 
 
 @dataclass(frozen=True)

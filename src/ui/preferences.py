@@ -204,7 +204,7 @@ class PreferencesPage(QWidget):
             ('openLogs', '运行日志', '打开目录', self._tray.open_logs_signal.emit),
         ):
             button = self._button(name, text, callback)
-            button.setAccessibleName(label + ' · ' + text)
+            button.setAccessibleName(label + ' ' + text)
             self._row(card, QLabel(label), button)
 
     def refresh(self):

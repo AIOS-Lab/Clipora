@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from PyQt6.QtCore import Qt, QTimer, QSignalBlocker, QSize
 from PyQt6.QtGui import QFont, QIcon, QPainter, QColor, QPixmap, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (
@@ -10,6 +8,7 @@ from PyQt6.QtWidgets import (
 
 from ui.panel import HistoryPanel
 from ui.workspace_style import stylesheet
+from ui.icon import icon as svg_icon, pixmap as category_pixmap
 
 
 class HistoryCards(QStyledItemDelegate):
@@ -28,13 +27,13 @@ class HistoryCards(QStyledItemDelegate):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
         if selected or hover:
-            bg = ('#223f3b' if dark else '#e4f5ef') if selected else ('#293038' if dark else '#f3f6f8')
+            bg = ('#26272b' if dark else '#EAF0F6') if selected else ('#20252b' if dark else '#F3F6F8')
             painter.setBrush(QColor(bg))
             painter.drawRoundedRect(rect, 6, 6)
         else:
             painter.fillRect(rect.left() + 46, rect.bottom(), rect.width() - 54, 1, QColor('#2d343b' if dark else '#edf0f3'))
         if selected:
-            painter.setBrush(QColor('#54d3b0' if dark else '#098164'))
+            painter.setBrush(QColor('#2dd4bf' if dark else '#0d9488'))
             painter.drawRoundedRect(rect.left(), rect.center().y() - 11, 2, 24, 1, 1)
         pad = 46
         is_image = item['type'] == 'image'
@@ -45,18 +44,21 @@ class HistoryCards(QStyledItemDelegate):
             thumb = thumb.scaled(28, 28, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             painter.drawPixmap(symbol.center().x() - thumb.width() // 2, symbol.center().y() - thumb.height() // 2, thumb)
         else:
-            glyph = {'链接': '链', '代码': '</>', '待办': '待', '配置/账号': '@', 'Prompt': 'P', '图片': '图'}.get(item.get('category_name'), '文')
-            painter.setPen(QColor('#8cb4ab' if dark else '#52796f'))
-            painter.drawText(symbol, Qt.AlignmentFlag.AlignCenter, glyph)
+            cat = item.get('category_name')
+            cat_icon = {'链接': 'cat_link', '代码': 'cat_code', '待办': 'cat_todo',
+                        '配置/账号': 'cat_account', 'Prompt': 'cat_prompt', '图片': 'cat_image'}.get(cat, 'cat_text')
+            cat_color = '#a1a1aa' if dark else '#5c6166'
+            cat_pix = category_pixmap(cat_icon, 16, cat_color)
+            painter.drawPixmap(symbol.center().x() - cat_pix.width() // 2,
+                               symbol.center().y() - cat_pix.height() // 2, cat_pix)
         title = item.get('analysis_title') or item.get('content') or ''
         if is_image:
             title = item.get('note') or f"图片  {item.get('width', 0)} × {item.get('height', 0)}"
         category = item.get('category_name') or '未分类'
-        flags = ''.join('  ·  ' + name for field, name in [('is_favorite', '收藏'), ('is_pinned', '置顶')] if item.get(field))
-        date = datetime.fromtimestamp(item['timestamp']).strftime('%m/%d  %H:%M')
+        flags = ''.join('  ' + name for field, name in [('is_favorite', '收藏'), ('is_pinned', '置顶')] if item.get(field))
         headline = title.strip().partition('\n')[0][:200] or '空白文本'
-        for y, text, size, color in [(6, headline, 12, '#e2e8ec' if dark else '#202d37'),
-                                     (27, f'{date}    {category}{flags}', 11, '#9caeb8' if dark else '#61707c')]:
+        for y, text, size, color in [(6, headline, 12, '#f4f4f5' if dark else '#252a30'),
+                                     (27, f'{category}{flags}', 12, '#a1a1aa' if dark else '#5c6166')]:
             font = QFont(option.font)
             font.setPixelSize(size)
             painter.setFont(font)
@@ -110,11 +112,11 @@ class Workspace(HistoryPanel):
         identity.addLayout(names, 1)
         side.addLayout(identity)
         sections = {'history': '内容', 'capture': '屏幕捕获', 'assistant': '智能工具'}
-        for key, label, glyph in [('history', '剪贴板', 'E77F'), ('favorites', '我的收藏', 'E734'),
-                                  ('capture', '截图与标注', 'E722'), ('record', '屏幕录制', 'E714'),
-                                  ('videos', '录屏文件', 'E8B7'), ('assistant', '智能检索', 'E721'),
-                                  ('organization', '智能整理', 'E8FD'), ('translate', '快捷翻译', 'E8C1'),
-                                  ('data', '数据管理', 'EDA2'), ('settings', '设置', 'E713')]:
+        for key, label, glyph in [('history', '剪贴板', 'history'), ('favorites', '我的收藏', 'favorites'),
+                                  ('capture', '截图与标注', 'capture'), ('record', '屏幕录制', 'record'),
+                                  ('videos', '录屏文件', 'videos'), ('assistant', '智能检索', 'assistant'),
+                                  ('organization', '智能整理', 'organization'), ('translate', '快捷翻译', 'translate'),
+                                  ('data', '数据管理', 'data'), ('settings', '设置', 'settings')]:
             if key in sections:
                 section = QLabel(sections[key])
                 section.setObjectName('navSection')
@@ -159,9 +161,6 @@ class Workspace(HistoryPanel):
         from ui.release import external_link
         head.setSpacing(8)
         head.addWidget(external_link(REPO_URL.removeprefix('https://'), REPO_URL, 'repositoryLink'))
-        divider = QLabel('·')
-        divider.setProperty('role', 'muted')
-        head.addWidget(divider)
         head.addWidget(external_link('prismor.org', WEBSITE, 'websiteLink'))
         body.addLayout(head)
         body.addWidget(self.workspace_stack, 1)
@@ -169,25 +168,25 @@ class Workspace(HistoryPanel):
         self.workspace_stack.addWidget(self.pages['history'])
         layout = QVBoxLayout(self.pages['history'])
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(8)
         filters = self._build_filter_bar()
         filters.layout().setContentsMargins(0, 0, 0, 0)
         filters.layout().setSpacing(8)
         for control in (self.search_edit, self.type_filter_combo, self.category_filter_combo):
-            control.setFixedHeight(30)
+            control.setFixedHeight(32)
         self.search_edit.setClearButtonEnabled(True)
         self.search_button.hide()
         self.workspace_stack.currentChanged.connect(
             lambda index: self.search_button.setVisible(self.workspace_stack.widget(index) is not self.pages['history'])
         )
-        self.search_edit.setPlaceholderText('搜索历史、备注或图片文字    Ctrl+F')
+        self.search_edit.setPlaceholderText('搜索历史、备注、图片文字')
         self.search_edit.textChanged.disconnect()
         self.debounce = QTimer(self, singleShot=True, interval=180)
         self.debounce.timeout.connect(self._on_filter_changed)
         self.search_edit.textChanged.connect(lambda: self.debounce.start())
         self.search_edit.returnPressed.connect(self._on_filter_changed)
         self.assistant_btn = QPushButton('AI 检索')
-        self.assistant_btn.setFixedHeight(30)
+        self.assistant_btn.setFixedHeight(32)
         self.assistant_btn.clicked.connect(self._search_with_ai)
         filters.layout().addWidget(self.assistant_btn)
         layout.addWidget(filters)
@@ -199,20 +198,13 @@ class Workspace(HistoryPanel):
         self.list_widget.setMouseTracking(True)
         self.list_widget.setUniformItemSizes(True)
         self.details = QTabWidget()
-        self.details.addTab(self._build_original_column(), '内容详情')
-        self.details.addTab(self._build_ai_column(), 'AI 分析与改写')
+        self.details.addTab(self._build_original_column(), '详情')
+        self.details.addTab(self._build_ai_column(), 'AI 分析')
         self.splitter.addWidget(self.details)
         self.splitter.setSizes([360, 440])
         self.splitter.splitterMoved.connect(self._save_splitter_sizes)
         layout.addWidget(self.splitter, 1)
         layout.addWidget(self._build_footer())
-        from PyQt6.QtWidgets import QGraphicsDropShadowEffect
-        for widget, blur, offset, alpha in ((self.paste_btn, 9, 2, 48), (self.container, 18, 3, 32)):
-            shadow = QGraphicsDropShadowEffect(widget)
-            shadow.setBlurRadius(blur)
-            shadow.setOffset(0, offset)
-            shadow.setColor(QColor(3, 16, 24, alpha))
-            widget.setGraphicsEffect(shadow)
         self.load_more_btn.setObjectName('moreHistory')
         self.load_more_btn.setFixedWidth(100)
         self.load_more_btn.parentWidget().layout().setAlignment(self.load_more_btn, Qt.AlignmentFlag.AlignHCenter)
@@ -250,18 +242,16 @@ class Workspace(HistoryPanel):
         self.theme = mode
         self.dark = mode == 'dark' or (mode == 'system' and QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark)
         self.setStyleSheet(stylesheet(self.dark))
+        nav_color = '#b4c6d0' if self.dark else '#5c6166'
+        active_color = '#2dd4bf' if self.dark else '#0d9488'
         for button in self.nav.values():
-            pix = QPixmap(40, 40)
-            pix.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(pix)
-            font = QFont('Segoe Fluent Icons')
-            font.setPixelSize(32)
-            painter.setFont(font)
-            painter.setPen(QColor('#bbd6d0' if self.dark else '#405e59'))
-            painter.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, chr(int(button.property('glyph'), 16)))
-            painter.end()
-            pix.setDevicePixelRatio(2)
-            button.setIcon(QIcon(pix))
+            name = button.property('glyph')
+            normal = svg_icon(name, 17, nav_color)
+            checked = svg_icon(name, 17, active_color)
+            icon = QIcon()
+            icon.addPixmap(normal.pixmap(17, 17), QIcon.Mode.Normal, QIcon.State.Off)
+            icon.addPixmap(checked.pixmap(17, 17), QIcon.Mode.Selected, QIcon.State.On)
+            button.setIcon(icon)
             button.setIconSize(QSize(17, 17))
         if self.popup is not None:
             self.popup.apply_theme(self.dark)
@@ -377,13 +367,8 @@ class Workspace(HistoryPanel):
         self.header_summary_label.setVisible(page == 'history')
         self.history_view_btn.setVisible(page == 'history' and self._located_id is not None)
         if page == 'history':
-            with QSignalBlocker(self.favorite_filter_check):
-                changed = self.favorite_filter_check.isChecked() != (key == 'favorites')
-                self.favorite_filter_check.setChecked(key == 'favorites')
-            if changed or self._located_id:
-                self._on_filter_changed()
-            elif self._history_dirty:
-                self.load_history()
+            self._favorite_only = (key == 'favorites')
+            self._on_filter_changed()
         elif page == 'data':
             self.refresh_data_management()
         elif page == 'settings':
@@ -403,7 +388,7 @@ class Workspace(HistoryPanel):
         self.debounce.stop()
         self.history_view_btn.hide()
         if self.page in ('history', 'favorites'):
-            self.page = 'favorites' if self.favorite_filter_check.isChecked() else 'history'
+            self.page = 'favorites' if self._favorite_only else 'history'
             self.nav[self.page].setChecked(True)
             self.heading.setText(self.nav[self.page].text())
         super()._on_filter_changed()
@@ -426,9 +411,9 @@ class Workspace(HistoryPanel):
         self._on_filter_changed()
 
     def _show_empty_state(self):
-        filtered = (self.search_edit.text().strip() or self.favorite_filter_check.isChecked()
+        filtered = (self.search_edit.text().strip() or self._favorite_only
                     or self.type_filter_combo.currentIndex() > 0 or self.category_filter_combo.currentIndex() > 0)
-        self.empty_state.setText('没有匹配的记录，试试更短的关键词或取消筛选。' if filtered else '复制文本或图片后，内容会显示在这里。')
+        self.empty_state.setText('没有匹配的记录' if filtered else '暂无内容')
         super()._show_empty_state()
 
     def _restore_geometry(self):

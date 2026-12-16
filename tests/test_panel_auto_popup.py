@@ -200,7 +200,7 @@ class HistoryPanelAutoPopupTests(unittest.TestCase):
             },
         )
 
-        self.assertIn("最近捕获：文本 · 配置/账号", self.panel.status_label.text())
+        self.assertIn("最近捕获：文本 00:00:40", self.panel.status_label.text())
 
     def test_data_management_mode_shows_summary(self):
         self.panel.show_data_management()
