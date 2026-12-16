@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import sys
 from ctypes import wintypes
 from dataclasses import dataclass
 from datetime import datetime
@@ -64,7 +65,21 @@ def _get_foreground_window():
         return None
 
 
+def _mac_focus_target() -> _FocusTarget | None:
+    try:
+        from AppKit import NSWorkspace
+
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is None:
+            return None
+        return _FocusTarget(app, app, None)
+    except Exception:
+        return None
+
+
 def _get_focus_target() -> _FocusTarget | None:
+    if sys.platform != "win32":
+        return _mac_focus_target()
     try:
         user32 = ctypes.windll.user32
         hwnd = user32.GetForegroundWindow()
@@ -85,6 +100,13 @@ def _get_focus_target() -> _FocusTarget | None:
 
 def _restore_focus_target(target: _FocusTarget | None) -> None:
     if not target or not target.foreground_hwnd:
+        return
+
+    if sys.platform == "darwin" and not isinstance(target.foreground_hwnd, int):
+        try:
+            target.foreground_hwnd.activateWithOptions_(0)
+        except Exception:
+            pass
         return
 
     try:
@@ -111,6 +133,11 @@ def _restore_focus_target(target: _FocusTarget | None) -> None:
 
 
 def _send_ctrl_v() -> None:
+    if sys.platform == "darwin":
+        from core.paste_bridge import post_cmd_v
+
+        post_cmd_v()
+        return
     try:
         user32 = ctypes.windll.user32
         keyeventf_keyup = 0x0002
@@ -1109,7 +1136,16 @@ class QuickPastePopup(QWidget):
 
     def _paste_target_is_active(self) -> bool:
         target = self._paste_target
-        return bool(target and target.foreground_hwnd and _get_foreground_window() == target.foreground_hwnd)
+        if not target:
+            return False
+        if sys.platform == "darwin" and not isinstance(target.foreground_hwnd, int):
+            try:
+                from AppKit import NSWorkspace
+
+                return NSWorkspace.sharedWorkspace().frontmostApplication() is target.foreground_hwnd
+            except Exception:
+                return False
+        return bool(target.foreground_hwnd and _get_foreground_window() == target.foreground_hwnd)
 
     def _continue_paste(self) -> None:
         if not self._paste_target_is_active():

@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from time import monotonic
 
@@ -27,6 +28,8 @@ STATE_TEXT = {
 
 class RecordingDialog(QDialog):
     recording_saved = pyqtSignal(str)
+
+    IS_MAC = sys.platform == "darwin"
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
@@ -82,6 +85,12 @@ class RecordingDialog(QDialog):
             check.setChecked(self.preferences.value(f"audio/{kind}_enabled", False, type=bool))
             check.toggled.connect(self._update_controls)
             combo.currentIndexChanged.connect(self._update_controls)
+        if self.IS_MAC:
+            # macOS 暂未移植系统声音/麦克风采集，默认静音录制。
+            self.system_audio.setEnabled(False)
+            self.microphone.setEnabled(False)
+            self.output_device.setEnabled(False)
+            self.input_device.setEnabled(False)
 
         movies = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation)
         default_directory = Path(movies or str(Path.home())) / "ClipboardRecordings"
@@ -198,7 +207,7 @@ class RecordingDialog(QDialog):
         return next((screen for screen in QApplication.screens() if screen.name() == name), None)
 
     def _refresh_devices(self):
-        if not self.engine or self.devices.state() != QProcess.ProcessState.NotRunning:
+        if self.IS_MAC or not self.engine or self.devices.state() != QProcess.ProcessState.NotRunning:
             return
         self.devices.start(str(self.engine), ["devices"])
         self.device_timeout.start()
@@ -251,8 +260,9 @@ class RecordingDialog(QDialog):
             return
         self.active_target = target
         self._unavailable = False
-        audio = AudioPlan(self.output_device.currentData() if self.system_audio.isChecked() else "",
-                          self.input_device.currentData() if self.microphone.isChecked() else "")
+        output_device = "" if self.IS_MAC else (self.output_device.currentData() if self.system_audio.isChecked() else "")
+        input_device = "" if self.IS_MAC else (self.input_device.currentData() if self.microphone.isChecked() else "")
+        audio = AudioPlan(output_device, input_device)
         for kind, enabled, device in (("output", self.system_audio.isChecked(), self.output_device.currentData()),
                                       ("input", self.microphone.isChecked(), self.input_device.currentData())):
             self.preferences.setValue(f"audio/{kind}_enabled", enabled)

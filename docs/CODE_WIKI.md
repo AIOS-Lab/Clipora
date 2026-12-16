@@ -14,6 +14,26 @@ $python = (Resolve-Path .\.venv\Scripts\python.exe).Path
 & $python src/main.py
 ```
 
+### macOS 运行
+
+macOS（Apple Silicon / Intel）使用同一套 Python 源码，依赖通过 `requirements.txt` 中的平台标记安装：
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install pytest
+.venv/bin/python src/main.py
+```
+
+打包启动器版 `.app`：
+
+```bash
+sh scripts/build_mac_app.sh
+# 产物在 dist/Clipora.app，启动器按相对位置定位项目内 .venv 与 src/main.py
+```
+
+macOS 全局快捷键与跨应用粘贴依赖辅助功能权限，需在「系统设置 → 隐私与安全性 → 辅助功能」中允许本应用；未授权时热键不注册、粘贴事件被静默丢弃。macOS 录屏暂为静音采集，系统声音与麦克风尚未移植。
+
 第一次启动请在欢迎页选择记录方式。测试时可选「暂不记录」。`--background` 适用于已经完成首启的用户。当前用户会话只能打开一个实例，调试前从托盘退出正在运行的版本。
 
 录音需要 .NET Framework 4.8 和 Windows 媒体组件。首次构建录音宿主需要联网访问 NuGet 与 NAudio 的公开仓库，脚本对下载文件逐个核对 SHA256，使用系统自带的 64 位 .NET Framework C# 编译器。成品用户无需执行此步骤。
@@ -72,9 +92,11 @@ flowchart TD
 
 ## 截图与录屏
 
-[capture](../src/capture/) 处理选区、标注、钉图。[local_ocr.py](../src/core/local_ocr.py) 调用 Windows 文字识别，[screenshot_results.py](../src/ui/screenshot_results.py) 按行坐标展示原文与译图。
+[capture](../src/capture/) 处理选区、标注、钉图。[local_ocr.py](../src/core/local_ocr.py) 按平台分流：Windows 调用本地文字识别，macOS 调用 Vision 框架（`VNRecognizeTextRequest`），[screenshot_results.py](../src/ui/screenshot_results.py) 按行坐标展示原文与译图。
 
-[recording](../src/recording/) 负责 Windows 采集、Qt 视频编码与成片检查。`RecorderHost.cs` 使用 NAudio 处理系统声音和麦克风。`recording.ini` 保存音频和输出目录偏好，默认输出到系统视频目录的 `ClipboardRecordings`。[media_catalog.py](../src/core/media_catalog.py) 维护录屏路径及收藏。
+[recording](../src/recording/) 负责屏幕采集、Qt 视频编码与成片检查。采集后端按平台选择：Windows 为 GDI32/DWM 实现的 `WinNativeCapture`，macOS 为 `MacNativeCapture`（区域走 `QScreen.grabWindow`，窗口走 `CGWindowListCreateImage`），二者接口均为 `frame() / close()`。`RecorderHost.cs` 使用 NAudio 处理 Windows 系统声音和麦克风；macOS 暂未移植音频采集，录制为静音视频。`recording.ini` 保存音频和输出目录偏好，默认输出到系统视频目录的 `ClipboardRecordings`。[media_catalog.py](../src/core/media_catalog.py) 维护录屏路径及收藏。
+
+全局快捷键同样按平台分流：Windows 为 `WindowsHotkeyFilter`（`RegisterHotKey` 消息过滤），macOS 为 [mac_hotkey.py](../src/core/mac_hotkey.py) 的 `MacHotkeyMonitor`（NSEvent 全局/本地监控）。粘贴事件由 [paste_bridge.py](../src/core/paste_bridge.py) 统一桥接，macOS 后置 `Cmd+V`。
 
 ## 智能服务与本地边界
 

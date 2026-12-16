@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import subprocess
 import sys
 
 from PyQt6.QtCore import QTimer
@@ -47,7 +48,12 @@ def open_prompt_settings(panel=None):
 
 def open_log_dir():
     log_dir = AIBridge.ensure_log_dir()
-    os.startfile(log_dir)
+    if sys.platform == "win32":
+        os.startfile(log_dir)  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.run(["open", str(log_dir)], check=False)
+    else:
+        subprocess.run(["xdg-open", str(log_dir)], check=False)
 
 
 def migrate_llm_defaults(settings):

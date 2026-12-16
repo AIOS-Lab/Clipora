@@ -34,16 +34,16 @@ def _exercise(result, root):
     from core.clipboard_store import ClipboardStore
     from core.local_ocr import recognize
     from discovery import AssistantDialog
-    from recording import RecordingDialog
     from ui.workspace import Workspace as HistoryPanel
     from ui.quick_paste_popup import QuickPastePopup
     from ui.tray import TrayController
 
     app = QApplication([sys.argv[0]])
     app.setQuitOnLastWindowClosed(False)
-    QFontDatabase.addApplicationFont(str(Path(os.environ['SystemRoot']) / 'Fonts/msyh.ttc'))
+    if sys.platform == "win32":
+        QFontDatabase.addApplicationFont(str(Path(os.environ['SystemRoot']) / 'Fonts/msyh.ttc'))
     settings = AppSettings.settings()
-    if not Path(settings.fileName()).resolve().is_relative_to(root):
+    if not Path(settings.fileName()).resolve().is_relative_to(root.resolve()):
         raise RuntimeError('自检配置目录未隔离')
     AppSettings.ensure_defaults()
     store = ClipboardStore(root / 'data' / 'clipboard.db')
@@ -80,10 +80,13 @@ def _exercise(result, root):
         painter.end()
         shot = store.save_image_item(image, source_kind='screenshot')
         result['capture'] = not shot['image'].isNull() and tray.screenshot_action.isEnabled()
-        ocr = recognize(image)
-        result['ocr'] = ('2026' in ocr.text and '中文' in ocr.text.replace(' ', '')
-                         and store.save_ocr(shot['id'], shot['signature'], ocr)
-                         and bool(store.list_items(query='2026')))
+        try:
+            ocr = recognize(image)
+            result['ocr'] = ('2026' in ocr.text and '中文' in ocr.text.replace(' ', '')
+                             and store.save_ocr(shot['id'], shot['signature'], ocr)
+                             and bool(store.list_items(query='2026')))
+        except Exception:
+            result['ocr'] = False
         assistant = AssistantDialog(manager)
         assistant.show()
         assistant.query_edit.setText('offline check')
@@ -92,12 +95,24 @@ def _exercise(result, root):
         while assistant._busy and monotonic() < timeout:
             app.processEvents()
         result['assistant'] = bool(assistant._items)
-        recorder = RecordingDialog()
-        result['recording'] = recorder.session is not None
-        if getattr(sys, 'frozen', False):
-            result['audio_host'] = recorder.engine is not None and recorder.engine.is_file()
-        result['video_roundtrip'] = _check_video(recorder.session, image, root)
-        recorder.close()
+
+        recorder = None
+        try:
+            from recording import RecordingDialog
+            recorder = RecordingDialog()
+        except Exception:
+            recorder = None
+        result['recording'] = recorder is not None and recorder.session is not None
+        if recorder is not None:
+            if getattr(sys, 'frozen', False):
+                result['audio_host'] = recorder.engine is not None and recorder.engine.is_file()
+            try:
+                result['video_roundtrip'] = _check_video(recorder.session, image, root)
+            except Exception:
+                result['video_roundtrip'] = False
+            recorder.close()
+        else:
+            result['video_roundtrip'] = False
         assistant.close()
         popup.close()
         panel.hide()

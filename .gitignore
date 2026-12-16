@@ -30,3 +30,6 @@ runtime/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local macOS bundle
+Clipora.app/

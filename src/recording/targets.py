@@ -1,5 +1,6 @@
 import ctypes
 import math
+import sys
 from ctypes import wintypes
 
 from PyQt6.QtCore import QRect, Qt, pyqtSignal
@@ -49,11 +50,60 @@ def _visible_window(handle):
     return not cloaked.value
 
 
+def _mac_window_map() -> dict[int, int]:
+    from Quartz import (
+        CGWindowListCopyWindowInfo,
+        kCGNullWindowID,
+        kCGWindowListExcludeDesktopElements,
+        kCGWindowListOptionOnScreenOnly,
+    )
+
+    entries = CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID
+    ) or []
+    window_map = {}
+    for entry in entries:
+        wid = entry.get("kCGWindowNumber")
+        owner = entry.get("kCGWindowOwnerPID")
+        if wid is not None and owner is not None:
+            window_map[int(wid)] = int(owner)
+    return window_map
+
+
+def _mac_list_windows(exclude) -> list[tuple[int, int, str]]:
+    from Quartz import (
+        CGWindowListCopyWindowInfo,
+        kCGNullWindowID,
+        kCGWindowListExcludeDesktopElements,
+        kCGWindowListOptionOnScreenOnly,
+    )
+
+    entries = CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID
+    ) or []
+    windows = []
+    for entry in entries:
+        wid = entry.get("kCGWindowNumber")
+        owner = entry.get("kCGWindowOwnerPID")
+        title = entry.get("kCGWindowName") or entry.get("kCGWindowOwnerName") or ""
+        if wid is None or owner is None or str(wid) == str(exclude):
+            continue
+        windows.append((int(wid), int(owner), title))
+    return sorted(windows, key=lambda row: row[2].casefold())
+
+
 def window_available(handle, pid):
+    if sys.platform == "darwin":
+        try:
+            return _mac_window_map().get(int(handle)) == int(pid)
+        except Exception:
+            return False
     return user32 is not None and window_pid(handle) == pid and _visible_window(handle)
 
 
 def list_windows(exclude):
+    if sys.platform == "darwin":
+        return _mac_list_windows(exclude)
     if not user32:
         return []
     windows = []
@@ -71,7 +121,7 @@ def list_windows(exclude):
 
 
 def exclude_control_window(handle):
-    if user32:
+    if sys.platform != "darwin" and user32:
         user32.SetWindowDisplayAffinity(handle, 0x11)
 
 

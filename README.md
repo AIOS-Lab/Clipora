@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/clipora.png" alt="拾光应用图标" width="88"></p>
 
-# 拾光 Clipora · Windows 剪贴板、截图与录屏工具
+# 拾光 Clipora · 剪贴板、截图与录屏工具（Windows / macOS）
 
-**Clipboard manager, screenshots and screen recording for Windows**
+**Clipboard manager, screenshots and screen recording for Windows and macOS**
 
 **界面语言为简体中文 · The app interface is currently available in Simplified Chinese only.**
 
@@ -10,7 +10,7 @@
 
 Clipora keeps your clipboard history on your PC. Search and paste multiple items at the cursor, annotate screenshots, extract text with OCR, or record your screen. AI features are optional and off by default.
 
-Windows 10 / 11 x64 · [官网 / Website](https://prismor.org) · [发行版本 / Releases](https://github.com/AIOS-Lab/Clipora/releases) · [使用指南](docs/usage.md) · [数据与隐私](docs/usage.md#数据与隐私) · [源码与构建](docs/CODE_WIKI.md#构建发行包)
+Windows 10 / 11 x64 · macOS（Apple Silicon / Intel） · [官网 / Website](https://prismor.org) · [发行版本 / Releases](https://github.com/AIOS-Lab/Clipora/releases) · [使用指南](docs/usage.md) · [数据与隐私](docs/usage.md#数据与隐私) · [源码与构建](docs/CODE_WIKI.md#构建发行包)
 
 ![拾光工作台，左侧按内容、屏幕捕获和智能工具分组，中间浏览历史，右侧查看和备注原文](assets/screenshots/workspace-history.png)
 
@@ -35,8 +35,8 @@ Windows 10 / 11 x64 · [官网 / Website](https://prismor.org) · [发行版本 
 
 - **找回旧内容**　按 `Tab` 搜索全文、备注和已识别的截图文字。常用地址和模板可以收藏或置顶。
 - **合并多段文字**　用 `Ctrl` 加数字勾选多条，按 `Enter` 一次粘贴，每条独占一行。
-- **截图取字**　按 `Ctrl+Alt+Q` 框选屏幕，标注、打码、钉图或用 Windows 本地文字识别提取内容。
-- **录制操作**　按 `Ctrl+Alt+R` 选择窗口或区域，可分别开启系统声音和麦克风。
+- **截图取字**　按 `Ctrl+Alt+Q` 框选屏幕，标注、打码、钉图；Windows 调用本地文字识别，macOS 调用 Vision 框架提取内容。
+- **录制操作**　按 `Ctrl+Alt+R` 选择窗口或区域；Windows 可分别开启系统声音和麦克风，macOS 暂为静音录制。
 
 [深色工作台](assets/screenshots/workspace-night.png) · [设置中心](assets/screenshots/workspace-settings.png) · [完整快捷键表](docs/usage.md#快捷键)
 
@@ -48,4 +48,4 @@ Windows 10 / 11 x64 · [官网 / Website](https://prismor.org) · [发行版本 
 
 ## 参与开发
 
-从[开发指南](docs/CODE_WIKI.md)了解源码运行、录屏组件构建、测试和打包流程。到 [Issues](https://github.com/AIOS-Lab/Clipora/issues) 反馈问题时，请注明拾光版本、Windows 版本、安装方式、复现步骤和预期结果。请用示例文本复现，提交截图前遮挡私人内容，保留自己的数据库和配置文件在本机。
+从[开发指南](docs/CODE_WIKI.md)了解源码运行、录屏组件构建、测试和打包流程。到 [Issues](https://github.com/AIOS-Lab/Clipora/issues) 反馈问题时，请注明拾光版本、操作系统版本（Windows / macOS）、安装方式、复现步骤和预期结果。请用示例文本复现，提交截图前遮挡私人内容，保留自己的数据库和配置文件在本机。

@@ -2,7 +2,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-import keyboard
+from core import keyboard_compat as keyboard
 from PyQt6.QtCore import QEvent, QRect, QSignalBlocker, QThread, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QCursor, QFont, QGuiApplication, QImage, QKeyEvent, QPixmap
 from PyQt6.QtWidgets import (
@@ -1138,7 +1138,7 @@ class HistoryPanel(QWidget):
             self._set_status("没有可打开的数据目录。")
             return
         try:
-            os.startfile(str(Path(db_path).parent))
+            keyboard.open_path(str(Path(db_path).parent))
             self._set_status("已打开数据目录。")
         except OSError as exc:
             self._set_status(f"打开数据目录失败：{exc}")
