@@ -83,7 +83,7 @@ class OrganizationDialog(QDialog):
 
     def _refresh(self):
         status = self._manager.organization_status()
-        self._status.setText("等待 {pending} 项 · 运行 {running} 项 · 失败 {failed} 项".format(**status))
+        self._status.setText("等待 {pending} 项  运行 {running} 项  失败 {failed} 项".format(**status))
         self._pause.setText("继续队列" if status["paused"] else "暂停队列")
         self._retry.setEnabled(bool(status["failed"]))
         self._cancel.setEnabled(bool(status["pending"] or status["running"]))
@@ -92,5 +92,5 @@ class OrganizationDialog(QDialog):
         parts = [f"最近建议分类：{category}"] if category else []
         if favorite:
             parts.append("建议收藏")
-        self._suggestion.setText(" · ".join(parts))
+        self._suggestion.setText(" ".join(parts))
         self._suggestion.setVisible(bool(parts))

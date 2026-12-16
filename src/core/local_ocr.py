@@ -2,6 +2,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,22 +64,35 @@ ConvertTo-Json -InputObject $lines -Compress
 '''
 
 
+def _png_bytes(image: QImage) -> bytes:
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    if not image.save(buffer, 'PNG'):
+        raise RuntimeError('无法编码选区')
+    return bytes(buffer.data())
+
+
+def _fit_frame(image: QImage) -> QImage:
+    if max(image.width(), image.height()) > 4000:
+        return image.scaled(4000, 4000, Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
+    return image
+
+
 def recognize(image: QImage) -> Recognition:
     if image.isNull():
         raise ValueError('选区为空')
-    if os.name != 'nt':
-        raise RuntimeError('本地识别需要 Windows 文字识别组件')
-    frame = image
-    if max(image.width(), image.height()) > 4000:
-        frame = image.scaled(4000, 4000, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-    buffer = QBuffer()
-    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    if not frame.save(buffer, 'PNG'):
-        raise RuntimeError('无法编码选区')
+    if sys.platform == 'win32':
+        return _recognize_windows(image)
+    return _recognize_mac(image)
+
+
+def _recognize_windows(image: QImage) -> Recognition:
+    frame = _fit_frame(image)
     shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
     try:
         result = subprocess.run([str(shell), '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', _WINDOWS_OCR],
-                                input=bytes(buffer.data()), capture_output=True, timeout=25,
+                                input=_png_bytes(frame), capture_output=True, timeout=25,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError('本地文字识别超时') from exc
@@ -88,3 +102,41 @@ def recognize(image: QImage) -> Recognition:
     return Recognition(tuple(TextLine(row['text'], math.floor(row['l'] * sx), math.floor(row['t'] * sy),
                                       math.ceil(row['r'] * sx), math.ceil(row['b'] * sy))
                              for row in json.loads(result.stdout)))
+
+
+def _recognize_mac(image: QImage) -> Recognition:
+    from AppKit import NSBitmapImageRep, NSData
+    from Vision import VNImageRequestHandler, VNRecognizeTextRequest
+
+    frame = _fit_frame(image)
+    png = _png_bytes(frame)
+    data = NSData.dataWithBytes_length_(png, len(png))
+    rep = NSBitmapImageRep.alloc().initWithData_(data)
+    cg_image = rep.CGImage()
+    if cg_image is None:
+        raise RuntimeError('无法解析选区图像')
+
+    request = VNRecognizeTextRequest.alloc().init()
+    request.setRecognitionLanguages_(['zh-Hans', 'en-US'])
+    request.setUsesLanguageCorrection_(True)
+    handler = VNImageRequestHandler.alloc().initWithCGImage_options_(cg_image, None)
+    success, error = handler.performRequests_error_([request], None)
+    if not success:
+        raise RuntimeError('Vision 文字识别失败：' + str(error or '未知错误'))
+
+    width, height = frame.width(), frame.height()
+    lines = []
+    for observation in request.results() or []:
+        candidates = observation.topCandidates_(1)
+        if not candidates:
+            continue
+        text = candidates[0].string() or ''
+        if not text:
+            continue
+        box = observation.boundingBox()
+        left = round(box.origin.x * width)
+        top = round((1 - box.origin.y - box.size.height) * height)
+        right = round((box.origin.x + box.size.width) * width)
+        bottom = round((1 - box.origin.y) * height)
+        lines.append(TextLine(text, left, top, right, bottom))
+    return Recognition(tuple(lines))

@@ -110,9 +110,9 @@ def test_real_tray_and_popup_routes_use_same_settings(tmp_path, monkeypatch):
         assert w.nav['history'].isChecked()
         assert not w.clear_btn.isVisible()
         w.nav['favorites'].click()
-        assert w.favorite_filter_check.isChecked()
+        assert w._favorite_only is True
         w.nav['history'].click()
-        assert not w.favorite_filter_check.isChecked()
+        assert w._favorite_only is False
         w.nav['videos'].click()
         assert w.assistant_dialog.type_combo.currentData() == 'video'
         w.nav['assistant'].click()

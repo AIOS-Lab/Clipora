@@ -1,3 +1,5 @@
+import sys
+
 from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QKeySequence
 from PyQt6.QtWidgets import QInputDialog, QMessageBox
@@ -10,6 +12,15 @@ class _MediaFilter(WindowsHotkeyFilter):
         self.registered = bool(self.user32 and self.user32.RegisterHotKey(
             None, self.hotkey_id, modifiers | 0x4000, vk))
         return self.registered
+
+
+def _make_filter(hotkey_id, callback, native):
+    """按平台选择热键后端：macOS 用 NSEvent 监控，其余用 Windows 消息过滤。"""
+    if sys.platform == "darwin" and native is None:
+        from core.mac_hotkey import MacHotkeyMonitor
+
+        return MacHotkeyMonitor(hotkey_id, callback)
+    return _MediaFilter(hotkey_id, callback, user32=native)
 
 
 def _parse(text):
@@ -71,15 +82,17 @@ class MediaKeys:
                 return ''
             base = self.identifiers[key]
             identifier = base + int(old is not None and old.hotkey_id == base)
-            candidate = _MediaFilter(identifier, self.actions[key].trigger, user32=self.native)
+            candidate = _make_filter(identifier, self.actions[key].trigger, self.native)
             if not candidate.register_combo(modifiers, vk):
                 return f'{text} 已被占用或系统拒绝注册，请在「设置 → 全局快捷键」中换一个组合。'
         if old:
-            self.tray.app.removeNativeEventFilter(old)
+            if isinstance(old, _MediaFilter):
+                self.tray.app.removeNativeEventFilter(old)
             self.active.pop(key).unregister()
         if text:
             self.active[key] = candidate
-            self.tray.app.installNativeEventFilter(candidate)
+            if isinstance(candidate, _MediaFilter):
+                self.tray.app.installNativeEventFilter(candidate)
         if persist:
             self.settings.setValue('hotkeys/' + key, text)
             self.settings.sync()
@@ -104,6 +117,7 @@ class MediaKeys:
 
     def close(self):
         for hotkey in self.active.values():
-            self.tray.app.removeNativeEventFilter(hotkey)
+            if isinstance(hotkey, _MediaFilter):
+                self.tray.app.removeNativeEventFilter(hotkey)
             hotkey.unregister()
         self.active.clear()

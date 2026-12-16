@@ -2,7 +2,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-import keyboard
+from core import keyboard_compat as keyboard
 from PyQt6.QtCore import QEvent, QRect, QSignalBlocker, QThread, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QCursor, QFont, QGuiApplication, QImage, QKeyEvent, QPixmap
 from PyQt6.QtWidgets import (
@@ -78,6 +78,7 @@ class HistoryPanel(QWidget):
         self._history_limit = self.HISTORY_DISPLAY_LIMIT
         self._has_more_history = False
         self._history_dirty = False
+        self._favorite_only = False
         self._selected_image_detail = None
         self._last_capture_text = ""
         self.init_ui()
@@ -237,7 +238,7 @@ class HistoryPanel(QWidget):
             }
             QLabel[role="fieldTitle"] {
                 color: #8FC7FF;
-                font-size: 11px;
+                font-size: 12px;
                 font-weight: 600;
             }
             QLabel[role="analysisValue"] {
@@ -282,7 +283,6 @@ class HistoryPanel(QWidget):
 
         self.subtitle_label = QLabel("搜索、整理、复制与 AI 记忆分析")
         self.subtitle_label.setProperty("role", "muted")
-        self.subtitle_label.setStyleSheet("font-size: 11px;")
 
         self.header_text = QWidget()
         self.header_text.setMouseTracking(True)
@@ -349,11 +349,6 @@ class HistoryPanel(QWidget):
         self.type_filter_combo.addItem("图片", "image")
         self.type_filter_combo.currentIndexChanged.connect(lambda _index: self._on_filter_changed())
         filter_layout.addWidget(self.type_filter_combo)
-
-        self.favorite_filter_check = QCheckBox("收藏")
-        self.favorite_filter_check.setToolTip("只看收藏的历史项")
-        self.favorite_filter_check.stateChanged.connect(lambda _state: self._on_filter_changed())
-        filter_layout.addWidget(self.favorite_filter_check)
         return filter_bar
 
     def _build_workspace(self):
@@ -397,9 +392,6 @@ class HistoryPanel(QWidget):
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.addWidget(self._section_label("历史"))
         header_layout.addStretch()
-        hint_label = QLabel('双击粘贴')
-        hint_label.setProperty('role', 'muted')
-        header_layout.addWidget(hint_label)
         self.clear_btn = QPushButton("清空")
         self.clear_btn.setProperty("quiet", True)
         self.clear_btn.clicked.connect(self.prompt_clear_history)
@@ -430,13 +422,40 @@ class HistoryPanel(QWidget):
         detail_layout.setContentsMargins(2, 12, 2, 4)
         detail_layout.setSpacing(10)
 
-        self.meta_label = QLabel("当前还没有捕获到内容。")
+        self.meta_label = QLabel("暂无内容")
         self.meta_label.setWordWrap(True)
         self.meta_label.setProperty("role", "muted")
-        detail_layout.addWidget(self.meta_label)
 
-        organize_layout = QHBoxLayout()
-        organize_layout.setContentsMargins(0, 0, 0, 0)
+        self.preview_stack = QStackedWidget()
+
+        self.empty_state = QLabel("暂无内容")
+        self.empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_state.setObjectName("emptyState")
+        self.empty_state.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        self.text_preview = QTextEdit()
+        self.text_preview.setReadOnly(True)
+        self.text_preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        self.image_preview = QLabel()
+        self.image_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.image_preview.setMinimumHeight(84)
+        self.image_preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        self.image_preview.setObjectName("imagePreview")
+
+        self.preview_stack.addWidget(self.empty_state)
+        self.preview_stack.addWidget(self.text_preview)
+        self.preview_stack.addWidget(self.image_preview)
+        self.preview_stack.setMinimumHeight(96)
+        self.text_preview.setMinimumHeight(84)
+        self.preview_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.text_preview.setObjectName('originalPreview')
+        detail_layout.addWidget(self.preview_stack, 1)
+
+        category_row = QWidget()
+        category_row.setObjectName("detailRow")
+        organize_layout = QHBoxLayout(category_row)
+        organize_layout.setContentsMargins(0, 10, 0, 10)
         organize_layout.setSpacing(6)
 
         category_label = QLabel("分类")
@@ -451,7 +470,7 @@ class HistoryPanel(QWidget):
         self.apply_category_btn = QPushButton("改分类")
         self.apply_category_btn.clicked.connect(self.apply_selected_category)
         organize_layout.addWidget(self.apply_category_btn)
-        detail_layout.addLayout(organize_layout)
+        detail_layout.addWidget(category_row)
 
         state_layout = QHBoxLayout()
         state_layout.setContentsMargins(0, 0, 0, 0)
@@ -470,56 +489,29 @@ class HistoryPanel(QWidget):
         state_layout.addStretch()
         state_layout.addWidget(self.delete_btn)
         detail_layout.addLayout(state_layout)
-
-        self.preview_stack = QStackedWidget()
-
-        self.empty_state = QLabel("复制一段文本或一张图片后，这里会显示详细预览。")
-        self.empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.empty_state.setStyleSheet(
-            "color: #7E8A98; border: 1px dashed #3A414A; background: #14181D; padding: 24px; border-radius: 6px;"
-        )
-        self.empty_state.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-
-        self.text_preview = QTextEdit()
-        self.text_preview.setReadOnly(True)
-        self.text_preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-
-        self.image_preview = QLabel()
-        self.image_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image_preview.setMinimumHeight(84)
-        self.image_preview.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
-        self.image_preview.setStyleSheet(
-            "border: 1px solid #303741; background: #111418; padding: 12px; border-radius: 6px;"
-        )
-
-        self.preview_stack.addWidget(self.empty_state)
-        self.preview_stack.addWidget(self.text_preview)
-        self.preview_stack.addWidget(self.image_preview)
-        self.preview_stack.setMinimumHeight(96)
-        self.text_preview.setMinimumHeight(84)
-        self.preview_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.text_preview.setObjectName('originalPreview')
-        detail_layout.insertWidget(1, self.preview_stack, 1)
         self.delete_btn.setObjectName('removeEntry')
         for button in (self.favorite_btn, self.pin_btn, self.delete_btn):
             button.setProperty('secondary', True)
 
-        note_layout = QHBoxLayout()
-        note_layout.setContentsMargins(0, 0, 0, 0)
+        note_row = QWidget()
+        note_row.setObjectName("detailRow")
+        note_layout = QHBoxLayout(note_row)
+        note_layout.setContentsMargins(0, 10, 0, 10)
         note_layout.addWidget(self._section_label("备注"))
         note_layout.addStretch()
         self.save_note_btn = QPushButton("保存备注")
         self.save_note_btn.clicked.connect(self.save_selected_note)
+        note_layout.addWidget(self.save_note_btn)
+        detail_layout.addWidget(note_row)
+
+        self.note_edit = QTextEdit()
+        self.note_edit.setPlaceholderText('添加备注')
+        self.note_edit.setMaximumHeight(58)
+        detail_layout.addWidget(self.note_edit)
+
         for action in (self.apply_category_btn, self.save_note_btn):
             action.setFixedSize(76, 28)
         self.detail_category_combo.setFixedHeight(28)
-        note_layout.addWidget(self.save_note_btn)
-        detail_layout.addLayout(note_layout)
-
-        self.note_edit = QTextEdit()
-        self.note_edit.setPlaceholderText('添加备注，方便以后搜索')
-        self.note_edit.setMaximumHeight(58)
-        detail_layout.addWidget(self.note_edit)
         return detail_widget
 
     def _build_ai_column(self):
@@ -530,19 +522,11 @@ class HistoryPanel(QWidget):
         ai_layout.setContentsMargins(8, 8, 8, 8)
         ai_layout.setSpacing(8)
 
-        ai_layout.addWidget(self._section_label("AI / 记忆"))
-
-        analysis_hint = QLabel("分析后会刷新下方标题、摘要、标签、分类建议和模型事实。")
-        analysis_hint.setWordWrap(True)
-        analysis_hint.setProperty("role", "muted")
-        analysis_hint.setStyleSheet("font-size: 11px;")
-        ai_layout.addWidget(analysis_hint)
+        ai_layout.addWidget(self._section_label("AI 记忆"))
 
         self.prompt_slot_combo = QComboBox()
         self.prompt_slot_combo.setMinimumWidth(140)
-        self.prompt_slot_combo.setToolTip(
-            "选择一个附加 Prompt 槽位；默认不选。当前选择会自动记住。"
-        )
+        self.prompt_slot_combo.setToolTip("附加 Prompt 槽位")
         self.prompt_slot_combo.currentIndexChanged.connect(self.on_prompt_slot_changed)
         ai_layout.addWidget(self.prompt_slot_combo)
 
@@ -555,9 +539,7 @@ class HistoryPanel(QWidget):
         ai_action_layout.addWidget(self.ai_btn)
 
         self.analysis_btn = QPushButton("分析记忆")
-        self.analysis_btn.setToolTip(
-            "重新调用记忆分析模型，为当前文本生成标题、摘要、标签、建议分类和备注建议。"
-        )
+        self.analysis_btn.setToolTip("生成标题、摘要、标签与建议分类")
         self.analysis_btn.clicked.connect(self.on_memory_analysis)
         ai_action_layout.addWidget(self.analysis_btn)
         ai_layout.addLayout(ai_action_layout)
@@ -566,12 +548,10 @@ class HistoryPanel(QWidget):
         self.analysis_stack.setMinimumHeight(180)
         self.analysis_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-        self.analysis_empty_state = QLabel("选择一条历史记录后，这里会显示结构化记忆面板。")
+        self.analysis_empty_state = QLabel("暂无分析结果")
         self.analysis_empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.analysis_empty_state.setWordWrap(True)
-        self.analysis_empty_state.setStyleSheet(
-            "color: #7E8A98; border: 1px dashed #3A414A; background: #14181D; padding: 24px; border-radius: 8px;"
-        )
+        self.analysis_empty_state.setObjectName("analysisEmptyState")
 
         self.analysis_scroll = QScrollArea()
         self.analysis_scroll.setWidgetResizable(True)
@@ -597,7 +577,7 @@ class HistoryPanel(QWidget):
             ("model", "模型事实"),
             ("status", "运行状态"),
         ]:
-            analysis_content_layout.addWidget(self._build_analysis_card(key, title))
+            analysis_content_layout.addWidget(self._build_analysis_row(key, title))
         analysis_content_layout.addStretch()
 
         self.analysis_scroll.setWidget(self.analysis_content)
@@ -606,12 +586,12 @@ class HistoryPanel(QWidget):
         ai_layout.addWidget(self.analysis_stack, 1)
         return ai_widget
 
-    def _build_analysis_card(self, key, title):
-        card = QFrame()
-        card.setProperty("analysisCard", True)
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(10, 8, 10, 8)
-        card_layout.setSpacing(4)
+    def _build_analysis_row(self, key, title):
+        row = QWidget()
+        row.setObjectName("analysisRow")
+        row_layout = QVBoxLayout(row)
+        row_layout.setContentsMargins(0, 9, 0, 9)
+        row_layout.setSpacing(3)
 
         title_label = QLabel(title)
         title_label.setProperty("role", "fieldTitle")
@@ -621,10 +601,10 @@ class HistoryPanel(QWidget):
         value_label.setProperty("role", "analysisValue")
         value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
-        card_layout.addWidget(title_label)
-        card_layout.addWidget(value_label)
+        row_layout.addWidget(title_label)
+        row_layout.addWidget(value_label)
         self._analysis_value_labels[key] = value_label
-        return card
+        return row
 
     def _build_data_management_page(self):
         page = QWidget()
@@ -641,12 +621,10 @@ class HistoryPanel(QWidget):
         header.addWidget(refresh_btn)
         layout.addLayout(header)
 
-        self.data_summary_label = QLabel("正在读取数据概况。")
+        self.data_summary_label = QLabel("读取中…")
         self.data_summary_label.setWordWrap(True)
         self.data_summary_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.data_summary_label.setStyleSheet(
-            "color: #DDE3EA; background: #14181D; border: 1px solid #303741; border-radius: 8px; padding: 10px;"
-        )
+        self.data_summary_label.setObjectName("dataSummary")
         layout.addWidget(self.data_summary_label)
 
         path_header = QHBoxLayout()
@@ -657,16 +635,11 @@ class HistoryPanel(QWidget):
         path_header.addWidget(open_data_btn)
         layout.addLayout(path_header)
 
-        self.data_path_label = QLabel("暂无路径信息。")
+        self.data_path_label = QLabel("暂无路径")
         self.data_path_label.setWordWrap(True)
         self.data_path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.data_path_label.setProperty("role", "muted")
         layout.addWidget(self.data_path_label)
-
-        action_header = QLabel("清理前建议先备份；以下清理默认保留收藏和置顶。")
-        action_header.setWordWrap(True)
-        action_header.setProperty("role", "muted")
-        layout.addWidget(action_header)
 
         action_layout = QHBoxLayout()
         backup_btn = QPushButton("备份数据")
@@ -695,33 +668,40 @@ class HistoryPanel(QWidget):
         footer = QWidget()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(0, 0, 0, 0)
-        footer_layout.setSpacing(10)
+        footer_layout.setSpacing(8)
+
+        self.status_label = QLabel("等待新内容。")
+        self.status_label.setObjectName("statusLine")
+        footer_layout.addWidget(self.status_label, 1)
+
+        self.save_btn = QPushButton("另存图片")
+        self.save_btn.setProperty("secondary", True)
+        self.save_btn.setFixedHeight(28)
+        self.save_btn.clicked.connect(self.save_selected_image)
+        footer_layout.addWidget(self.save_btn)
 
         self.copy_btn = QPushButton("复制")
+        self.copy_btn.setProperty("secondary", True)
+        self.copy_btn.setFixedHeight(28)
         self.copy_btn.clicked.connect(self.copy_selected_item)
         footer_layout.addWidget(self.copy_btn)
 
         self.paste_btn = QPushButton("复制并粘贴")
         self.paste_btn.setProperty("accent", True)
+        self.paste_btn.setFixedHeight(28)
         self.paste_btn.clicked.connect(self.paste_selected_item)
         footer_layout.addWidget(self.paste_btn)
 
-        self.save_btn = QPushButton("另存图片")
-        self.save_btn.clicked.connect(self.save_selected_image)
-        footer_layout.addWidget(self.save_btn)
+        self.paste_shortcut_label = QLabel("⌘↵")
+        self.paste_shortcut_label.setObjectName("kbdHint")
+        footer_layout.addWidget(self.paste_shortcut_label)
 
         self.auto_popup_check = QCheckBox()
         self.auto_popup_check.setProperty("footerSwitch", True)
-        self.auto_popup_check.setToolTip(
-            "开启后，复制新内容会主动显示主面板。关闭后只后台记录，可通过快捷键或托盘打开。"
-        )
+        self.auto_popup_check.setToolTip("复制新内容时显示主面板")
         self.auto_popup_check.stateChanged.connect(self._on_auto_popup_check_changed)
         footer_layout.addWidget(self.auto_popup_check)
         self._sync_auto_popup_check()
-
-        self.status_label = QLabel("等待新的剪切板内容。")
-        self.status_label.setStyleSheet("color: #8FC7FF;")
-        footer_layout.addWidget(self.status_label, 1)
 
         self.size_grip = QSizeGrip(self.container)
         self.size_grip.setToolTip("拖动这里调整窗口大小")
@@ -789,7 +769,7 @@ class HistoryPanel(QWidget):
             query=self.search_edit.text().strip(),
             category_id=self.category_filter_combo.currentData(),
             item_type=self.type_filter_combo.currentData() or "all",
-            favorite_only=self.favorite_filter_check.isChecked(),
+            favorite_only=self._favorite_only,
             limit=self._history_limit + 1,
         )
         store = getattr(self.clipboard_mgr, "store", None)
@@ -920,7 +900,7 @@ class HistoryPanel(QWidget):
         if item["type"] == "image":
             prefix = f"{type_emoji} {category_name}"
             title = f"{item['width']} x {item['height']}"
-            detail = item.get("note") or "支持复制回剪切板与另存为图片文件"
+            detail = item.get("note") or "支持复制回剪贴板与另存为图片文件"
         else:
             prefix = f"{type_emoji} {category_name}"
             content = item["content"].replace("\n", " ").strip()
@@ -941,7 +921,7 @@ class HistoryPanel(QWidget):
         category_name = item.get("category_name") or "未分类"
         if item["type"] == "image":
             title = f"{item['width']} x {item['height']}"
-            detail = item.get("note") or "支持复制回剪切板与另存为图片文件"
+            detail = item.get("note") or "支持复制回剪贴板与另存为图片文件"
         else:
             content = item["content"].replace("\n", " ").strip()
             analysis_title = (item.get("analysis_title") or "").strip()
@@ -950,9 +930,9 @@ class HistoryPanel(QWidget):
             title = title_source[:48] + ("..." if len(title_source) > 48 else "")
             detail = item.get("note") or analysis_summary or content
         status_badges = self._item_status_badges(item)
-        header = f"{prefix} {category_name} · {title}"
+        header = f"{prefix} {category_name} {title}"
         if status_badges:
-            header = f"{header} · {status_badges}"
+            header = f"{header} {status_badges}"
         return f"{header}\n{time_text}\n{detail}"
 
     def _item_type_emoji(self, item):
@@ -996,12 +976,12 @@ class HistoryPanel(QWidget):
         )
         source = {'ai_result': 'AI 改写', 'screenshot': '截图'}.get(item.get('source_kind'), '剪贴板')
         if item['type'] == 'image':
-            self.meta_label.setText(f"{source}  ·  {item['width']} × {item['height']}  ·  {created_at}")
+            self.meta_label.setText(f"{source}  {item['width']} × {item['height']}  {created_at}")
             self._render_analysis_summary(item)
             self._update_image_preview(item)
             self.preview_stack.setCurrentWidget(self.image_preview)
         else:
-            self.meta_label.setText(f"{source}  ·  {len(item['content'])} 字符  ·  {created_at}")
+            self.meta_label.setText(f"{source}  {len(item['content'])} 字符  {created_at}")
             self._render_analysis_summary(item)
             self.text_preview.setPlainText(item["content"])
             self.preview_stack.setCurrentWidget(self.text_preview)
@@ -1076,11 +1056,11 @@ class HistoryPanel(QWidget):
             if item:
                 selected_type = "图片" if item.get("type") == "image" else "文本"
                 if item.get("is_favorite"):
-                    selected_type += " · 收藏"
+                    selected_type += " 收藏"
                 if item.get("is_pinned"):
-                    selected_type += " · 置顶"
+                    selected_type += " 置顶"
             more_text = "+" if self._has_more_history else ""
-            summary = f"当前显示 {total_count}{more_text} · 文本 {text_count} · 图片 {image_count} · 收藏 {favorite_count} · 当前 {selected_type}"
+            summary = f"当前显示 {total_count}{more_text}  文本 {text_count}  图片 {image_count}  收藏 {favorite_count}  当前 {selected_type}"
 
         self.header_summary_label.setText(summary)
 
@@ -1098,8 +1078,8 @@ class HistoryPanel(QWidget):
             captured_at = datetime.fromtimestamp(item.get("timestamp") or 0).strftime("%H:%M:%S")
         except (TypeError, ValueError, OSError):
             captured_at = ""
-        suffix = f" · {captured_at}" if captured_at else ""
-        self._last_capture_text = f"最近捕获：{item_type} · {category}{suffix}"
+        suffix = f" {captured_at}" if captured_at else ""
+        self._last_capture_text = f"最近捕获：{item_type} {captured_at}".strip()
         self._set_status(self._last_capture_text)
 
     def refresh_data_management(self):
@@ -1138,7 +1118,7 @@ class HistoryPanel(QWidget):
             self._set_status("没有可打开的数据目录。")
             return
         try:
-            os.startfile(str(Path(db_path).parent))
+            keyboard.open_path(str(Path(db_path).parent))
             self._set_status("已打开数据目录。")
         except OSError as exc:
             self._set_status(f"打开数据目录失败：{exc}")
@@ -1205,9 +1185,9 @@ class HistoryPanel(QWidget):
             item = {**item, "image": self._selected_image(item)}
         self.clipboard_mgr.copy_item_to_clipboard(item)
         if item["type"] == "image":
-            self._set_status("图片已复制回剪切板。")
+            self._set_status("图片已复制回剪贴板。")
         else:
-            self._set_status("文本已复制回剪切板。")
+            self._set_status("文本已复制回剪贴板。")
 
     def paste_selected_item(self):
         item = self._selected_item()
@@ -1230,18 +1210,16 @@ class HistoryPanel(QWidget):
             return
 
         if item["type"] != "text":
-            self._set_status("当前仅支持对文本执行 AI 优化。")
+            self._set_status("仅支持文本")
             return
 
         self.ai_btn.setEnabled(False)
-        self.ai_btn.setText("正在优化...")
+        self.ai_btn.setText("优化中…")
         self._pending_rewrite_source_id = item["id"]
         if self.prompt_slot_combo.currentData() == AppSettings.DEFAULT_SELECTED_SLOT_ID:
-            self._set_status("AI 正在按默认 Prompt 优化文本，请稍候。")
+            self._set_status("优化中…")
         else:
-            self._set_status(
-                f"AI 正在按槽位“{self.prompt_slot_combo.currentText()}”优化文本，请稍候。"
-            )
+            self._set_status(f"按 {self.prompt_slot_combo.currentText()} 优化中…")
 
         self.rewrite_thread = AIRewriteThread(
             self.ai,
@@ -1269,7 +1247,7 @@ class HistoryPanel(QWidget):
             self.clipboard_mgr.copy_item_to_clipboard(result_item)
             self.list_widget.setCurrentRow(0)
 
-        self._set_status("AI 优化完成，结果已复制到剪切板，可直接粘贴或继续修改。")
+        self._set_status("已复制到剪贴板")
 
     def on_memory_analysis(self):
         item = self._selected_item()
@@ -1278,11 +1256,11 @@ class HistoryPanel(QWidget):
             return
 
         if item["type"] != "text":
-            self._set_status("当前仅支持对文本执行记忆整理。")
+            self._set_status("仅支持文本")
             return
 
         if self.clipboard_mgr.request_item_analysis(item["id"], force=True):
-            self._set_status("记忆整理已启动。")
+            self._set_status("分析已启动")
 
     def save_selected_image(self):
         item = self._selected_item()
@@ -1495,19 +1473,16 @@ class HistoryPanel(QWidget):
         height = item.get("height") or 0
         note = (item.get("note") or "").strip()
         return {
-            "title": "图片记忆项",
-            "summary": (
-                f"原图和缩略图已保存，尺寸 {width} x {height}。"
-                "当前版本暂不自动 OCR / 多模态描述。"
-            ),
-            "tags": "图片、原图、缩略图",
-            "category": f"当前分类：{category}（图片分析暂未自动建议）",
+            "title": "图片",
+            "summary": f"{width} × {height} 图片",
+            "tags": "图片",
+            "category": category,
             "content_kind": "image",
             "importance": "待判断",
-            "next_action": "可先手动补备注；后续接入 OCR 或视觉模型后自动生成图像文本线索。",
-            "note": note or "建议补充图片用途、来源或后续处理动作，方便以后翻找。",
-            "model": "未运行 LLM；OCR / 视觉模型接口已预留。",
-            "status": "图片资产已落盘。",
+            "next_action": "可手动补充备注",
+            "note": note or "补充图片用途或来源",
+            "model": "未运行分析",
+            "status": "图片已保存",
         }
 
     def _analysis_values_for_text(self, item):
@@ -1539,13 +1514,13 @@ class HistoryPanel(QWidget):
             current_category = item.get("category_name") or "未分类"
             return {
                 "title": "未生成",
-                "summary": "点击“分析记忆”后，会生成标题、摘要、标签、建议分类、下一步和备注建议。",
+                "summary": "暂无摘要",
                 "tags": "暂无",
-                "category": f"暂无（当前分类：{current_category}）",
+                "category": current_category,
                 "content_kind": "text",
                 "importance": "待判断",
-                "next_action": "需要整理时，配置 LLM 设置后手动点击“分析记忆”。",
-                "note": (item.get("note") or "").strip() or "可先手动写备注，备注也会进入搜索。",
+                "next_action": "配置 LLM 后可分析",
+                "note": (item.get("note") or "").strip() or "可手动写备注",
                 "model": "未运行分析",
                 "status": "未分析",
             }

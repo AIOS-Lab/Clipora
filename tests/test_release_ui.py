@@ -106,13 +106,13 @@ def test_compact_workspace_geometry(theme, width, height, tmp_path, monkeypatch)
         app.processEvents()
         window.resize(width, height)
         app.processEvents()
-        assert window.text_preview.font().pixelSize() == 12
-        assert window.nav['history'].font().pixelSize() == 12
+        assert window.text_preview.font().pixelSize() == 13
+        assert window.nav['history'].font().pixelSize() == 13
         assert window.list_widget.sizeHintForRow(0) <= 62
         assert window.list_widget.viewport().height() >= 6 * window.list_widget.sizeHintForRow(0)
-        assert {w.height() for w in (window.search_edit, window.type_filter_combo, window.category_filter_combo, window.assistant_btn)} == {30}
-        assert window.paste_btn.graphicsEffect() is not None
-        assert window.preview_stack.geometry().bottom() < window.detail_category_combo.y()
+        assert {w.height() for w in (window.search_edit, window.type_filter_combo, window.category_filter_combo, window.assistant_btn)} == {32}
+        combo_pos = window.detail_category_combo.mapTo(window.preview_stack.parentWidget(), window.detail_category_combo.pos())
+        assert window.preview_stack.geometry().bottom() < combo_pos.y()
         assert window.note_edit.geometry().bottom() <= window.details.currentWidget().height()
         assert not window.save_btn.isVisible()
         assert window.width() == width

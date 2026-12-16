@@ -12,6 +12,7 @@ class ScreenshotController(QObject):
     image_ready = pyqtSignal(QImage)
     recognize_requested = pyqtSignal(QImage, bool)
     capture_failed = pyqtSignal(str)
+    session_closed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -278,10 +279,11 @@ class CaptureSession:
         for overlay in self.overlays:
             if overlay.frame.screen is not None:
                 overlay.frame.screen.geometryChanged.disconnect(self.close)
-            overlay.hide()
+            overlay.close()
             overlay.deleteLater()
         self.overlays.clear()
         self.frames.clear()
         self._preview = None
         self.draft = None
         self.marks.clear()
+        self.controller.session_closed.emit()

@@ -157,7 +157,7 @@ class ScreenshotResults(QDialog):
     def _recognized(self, result, error):
         self.retry.setEnabled(True)
         if result is None or not result.text.strip():
-            self.status.setText('识别失败 · ' + error if error else '未发现文字')
+            self.status.setText('识别失败：' + error if error else '未发现文字')
             self.translate_button.setEnabled(self.result is not None)
             return
         self.result = result
@@ -178,7 +178,7 @@ class ScreenshotResults(QDialog):
         self.retry.setEnabled(True)
         self.translate_button.setEnabled(True)
         if not text:
-            self.status.setText('翻译失败 · ' + (error or '返回内容为空'))
+            self.status.setText('翻译失败：' + (error or '返回内容为空'))
             return
         self.overlay = self._render_translation(text)
         self.translated.setPlainText(text)

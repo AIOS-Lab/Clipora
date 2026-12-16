@@ -1,3 +1,9 @@
 PyQt6>=6.8,<7
-keyboard>=0.13.5,<1
 requests>=2.31,<3
+# Windows 全局钩子与按键注入；macOS 由内置兼容层 src/core/keyboard_compat.py 替代。
+keyboard>=0.13.5,<1; sys_platform == "win32"
+# macOS 全局快捷键、焦点应用、粘贴事件与 Vision 文字识别。
+pyobjc-framework-AppKit>=13.1; sys_platform == "darwin"
+pyobjc-framework-Quartz>=13.1; sys_platform == "darwin"
+pyobjc-framework-Vision>=13.1; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=13.1; sys_platform == "darwin"

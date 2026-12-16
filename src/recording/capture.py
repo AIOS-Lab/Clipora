@@ -1,6 +1,8 @@
 import ctypes as ct
+import sys
 from ctypes import wintypes as wt
 
+from PyQt6.QtCore import QRect
 from PyQt6.QtGui import QImage
 
 from .targets import user32, window_available
@@ -55,7 +57,7 @@ def monitor_bounds(name):
     return result[0] if result else None
 
 
-class NativeCapture:
+class WinNativeCapture:
     def __init__(self, target):
         if not user32:
             raise RuntimeError("屏幕录制需要 Windows")
@@ -131,3 +133,75 @@ class NativeCapture:
         if self.dc:
             user32.ReleaseDC(None, self.dc)
             self.dc = None
+
+
+def _cgimage_to_qimage(cg_image) -> QImage:
+    from AppKit import NSBitmapImageRep
+    from PyQt6.QtCore import QByteArray, QBuffer, QIODevice
+
+    rep = NSBitmapImageRep.alloc().initWithCGImage_(cg_image)
+    png = rep.PNGRepresentation()
+    if png is None:
+        raise RuntimeError("无法编码窗口画面")
+    buffer = QBuffer(QByteArray(bytes(png)))
+    buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+    return QImage.fromData(buffer.data(), "PNG")
+
+
+class MacNativeCapture:
+    """macOS 屏幕/窗口采集，接口对齐 WinNativeCapture。"""
+
+    def __init__(self, target):
+        self.target = target
+        self.window_id = int(target.identity) if target.mode == "window" else None
+        self._screen = None
+        self._region = None
+        if self.window_id is None:
+            self._screen = self._resolve_screen(target.identity)
+            x, y, right, bottom = target.coordinates
+            self._region = QRect(x, y, right - x, bottom - y)
+
+    @staticmethod
+    def _resolve_screen(name):
+        from PyQt6.QtWidgets import QApplication
+
+        return next((screen for screen in QApplication.screens() if screen.name() == name), None)
+
+    def frame(self) -> QImage:
+        if self.window_id is not None:
+            return self._capture_window()
+        return self._capture_region()
+
+    def _capture_region(self) -> QImage:
+        if self._screen is None:
+            raise RuntimeError("所选显示器不可用")
+        full = self._screen.grabWindow(0).toImage()
+        rect = self._region
+        if rect.right() > full.width() or rect.bottom() > full.height():
+            raise RuntimeError("录制区域已超出屏幕范围")
+        return full.copy(rect)
+
+    def _capture_window(self) -> QImage:
+        from Quartz import (
+            CGRectNull,
+            CGWindowImageDefault,
+            CGWindowListCreateImage,
+            kCGWindowListOptionIncludingWindow,
+        )
+
+        cg_image = CGWindowListCreateImage(
+            CGRectNull, kCGWindowListOptionIncludingWindow, self.window_id, CGWindowImageDefault
+        )
+        if cg_image is None:
+            raise RuntimeError("无法读取所选窗口画面")
+        return _cgimage_to_qimage(cg_image)
+
+    def close(self):
+        self._screen = None
+        self._region = None
+
+
+if sys.platform == "win32":
+    NativeCapture = WinNativeCapture
+else:
+    NativeCapture = MacNativeCapture

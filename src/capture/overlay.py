@@ -9,6 +9,12 @@ WINDOW_FLAGS = (
     Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
 )
 
+# macOS 上常驻置顶（AboveWindow 层级）的覆盖层在关闭后，原生 NSWindow 不会被及时释放，
+# 会残留一个置顶全屏窗口拦截交互。瞬态选区覆盖层以前置 Tool 窗口即可，不挂常驻置顶层级。
+OVERLAY_FLAGS = (
+    Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+)
+
 TOOLS = {
     'select': '选区', 'rectangle': '矩形', 'arrow': '箭头', 'brush': '画笔',
     'text': '文字', 'mosaic': '马赛克',
@@ -21,11 +27,12 @@ ACTIONS = {
 
 class CaptureOverlay(QWidget):
     def __init__(self, session, frame):
-        super().__init__(None, WINDOW_FLAGS)
+        super().__init__(None, OVERLAY_FLAGS)
         self.session = session
         self.frame = frame
         self.setObjectName('captureOverlay')
         self.setProperty('capture_owned', True)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.CrossCursor)
