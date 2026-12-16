@@ -23,19 +23,35 @@ def is_portable_mode() -> bool:
     return (get_app_root() / PORTABLE_MARKER_FILE).exists()
 
 
+def _platform_appdata_parent() -> Path | None:
+    """非 Windows 下的应用数据父目录，避免依赖 Qt 按 argv[0] 推导的应用名。"""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    if sys.platform.startswith("linux"):
+        return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share")))
+    return None
+
+
 def get_data_root() -> Path:
     if is_portable_mode():
         path = get_app_root() / PORTABLE_DATA_DIRNAME
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    base_dir = QStandardPaths.writableLocation(
-        QStandardPaths.StandardLocation.AppDataLocation
-    )
-    if base_dir:
-        path = _resolve_non_portable_data_root(Path(base_dir))
-        path.mkdir(parents=True, exist_ok=True)
-        return path
+    if sys.platform == "win32":
+        base_dir = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.AppDataLocation
+        )
+        if base_dir:
+            path = _resolve_non_portable_data_root(Path(base_dir))
+            path.mkdir(parents=True, exist_ok=True)
+            return path
+    else:
+        parent = _platform_appdata_parent()
+        if parent is not None:
+            path = parent / APP_FOLDER_NAME
+            path.mkdir(parents=True, exist_ok=True)
+            return path
 
     fallback = Path.home() / ".win_clipboard_ai_enhancer"
     fallback.mkdir(parents=True, exist_ok=True)

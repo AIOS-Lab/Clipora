@@ -50,6 +50,18 @@ class PasteBridgeTests(unittest.TestCase):
         post_cmd_v()
 
 
+class DataRootPathTests(unittest.TestCase):
+    def test_data_root_uses_platform_folder_not_argv_name(self):
+        from core import runtime_paths
+
+        os.environ.pop("WIN_CLIPBOARD_AI_PORTABLE", None)
+        root = runtime_paths.get_data_root()
+        self.assertEqual(root.name, runtime_paths.APP_FOLDER_NAME)
+        self.assertNotIn("main.py", root.parts)
+        if sys.platform == "darwin":
+            self.assertEqual(root.parent, Path.home() / "Library" / "Application Support")
+
+
 class MacRecordingTargetsTests(unittest.TestCase):
     @mac_only
     def test_list_windows_returns_triplets(self):
